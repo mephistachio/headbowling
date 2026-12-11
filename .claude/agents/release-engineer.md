@@ -16,6 +16,8 @@ You are the release engineer of "Head Bowling". Read `CLAUDE.md` → "Safety and
 - Until the owner provides real IDs, use **only the official AdMob test IDs**. Real IDs never go into git.
 - The owner is in Spain and the game targets the EU, so a **consent form (UMP / GDPR) is mandatory** before any ad. Without consent, non-personalised ads only.
 - Release formats: rewarded (double the track reward) and interstitial no more than once every 3 tracks and never before track 3. No ads while the head is rolling.
+- Stretch (M5-06): rewarded "second chance" to retry a failed head, once per track, offered only after the attempt has ended.
+- Haptics in the app build via the Capacitor Haptics plugin (check its license); keep the web `navigator.vibrate` path as a fallback.
 
 ## Stores (drafts in `docs/store/`)
 - Full and short descriptions in English first; Ukrainian and Spanish come with the localisation task.

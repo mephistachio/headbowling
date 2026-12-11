@@ -18,6 +18,9 @@ You are the game and level designer of "Head Bowling". Read `docs/GDD.md` → "T
 - Track 1 can be finished with a strike by at least one head.
 - Without steering, no track after track 2 can be finished.
 - From track 4 on, every track has at least one head that clearly struggles (rolls off at full blade height).
+- A golden-zone release is never slower than a full pull, for every head on every track.
+- From the same lane entry, a hooked throw knocks down a different pin set than a straight one, and a well-aimed hook strikes more often on track 1.
+- Missions (if done): every mission is achievable by the bot or by a scripted run in a test.
 
 Extend `tests/balance.test.js` to every track and head, and `scripts/balance.js` for the table. If the bot is too weak for a new mechanic (e.g. ramps), improve the bot in `src/sim/simulate.js` instead of weakening the test.
 

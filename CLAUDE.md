@@ -19,7 +19,7 @@ Two human roles sit above you:
 5. The latest file in `reports/`.
 
 ## Work loop
-1. Take the **next open task** of the current milestone in `docs/ROADMAP.md`. Never skip milestones.
+1. Take the **next open task** of the current milestone in `docs/ROADMAP.md`. Never skip milestones. Skip stretch tasks marked `[S]` unless the supervisor or owner said `go stretch <ID>`.
 2. Create a branch `task/<ID>-<short-name>` from `main` (e.g. `task/M1-03-shop`).
 3. Delegate to the right subagent (table below) or do it yourself if the task is small.
 4. Verify: `npm test`, `npm run check:assets`, `npm run build`, and `npm run balance` when physics or content changed.

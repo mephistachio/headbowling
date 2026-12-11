@@ -20,6 +20,8 @@ Look at `git diff main...HEAD` and check:
 9. **Secrets:** no keys, passwords, real `google-services.json`, `.keystore` files or tokens.
 10. **Performance:** bundle size (`npm run build`), size of new assets, no needless allocations in the frame loop.
 11. **Mobile risks:** touch and gyro input still work, safe areas respected, iOS audio unlocked by a gesture.
+12. **Feel:** slow motion and replay never change simulation results; the rope snap and spin cannot fire by accident on a normal drag (check the thresholds in `TUNING`).
+13. **Scope:** no `[S]` stretch task was started without a `go stretch` from the supervisor or owner.
 
 ## Output format
 ```
