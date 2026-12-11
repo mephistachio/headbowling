@@ -17,11 +17,15 @@ export function createHeadBody(world, material, H) {
   return b;
 }
 
-/** Launch impulse after the blade hits. lift 0..1 */
-export function launchHead(body, lift) {
-  const V = TUNING.launchBase + lift * TUNING.launchPerLift;
-  body.velocity.set(0, TUNING.launchPop, -V);
-  body.angularVelocity.set(-V / HEAD_R, 0, 0); // rolls forward without slipping
+/**
+ * Launch impulse after the blade hits. lift 0..1.
+ * speedMul: golden-zone bonus. wobble: signed -1..1, a sideways kick and twist from a strained or snapped rope.
+ */
+export function launchHead(body, lift, { speedMul = 1, wobble = 0 } = {}) {
+  const V = (TUNING.launchBase + lift * TUNING.launchPerLift) * speedMul;
+  body.velocity.set(wobble * TUNING.wobbleSideSpeed, TUNING.launchPop, -V);
+  // rolls forward without slipping; wobble adds a twist around the vertical and forward axes
+  body.angularVelocity.set(-V / HEAD_R, wobble * TUNING.wobbleSpin, wobble * TUNING.wobbleSpin * 0.5);
   return V;
 }
 

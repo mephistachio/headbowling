@@ -3,11 +3,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createGame } from '../src/game/game.js';
 import { autopilot } from '../src/sim/simulate.js';
+import { TUNING } from '../src/config/constants.js';
 
 const MARKUP = `
   <div id="stage"></div>
   <div id="hud" class="hidden"><div id="level"></div><div id="hint"></div><div id="progress"><i></i></div></div>
-  <div id="power" class="hidden"><i></i></div>
+  <div id="power" class="hidden"><i></i><b class="zone"></b></div>
+  <div id="spin" class="hidden"></div>
   <div id="overlay"></div><div id="toast"></div>`;
 
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -28,13 +30,16 @@ function drive(game, maxSeconds, until) {
   return false;
 }
 
-function throwHead(game, { lift }) {
+function throwHead(game, { lift, dx = 0 }) {
   const pullTo = 1000 * 0.45 * lift; // viewport height is 1000
-  game.pointerDown(100, 100);
-  game.pointerMove(100, 100 + pullTo);
+  game.pointerDown(200, 100);
+  game.pointerMove(200 + dx, 100 + pullTo);
   game.tick(DT);
   game.pointerUp();
 }
+
+const toast = () => document.getElementById('toast').textContent;
+const startFirstHead = game => { click('[data-l="0"]'); click('[data-h="0"]'); };
 
 describe('game from menu to result', () => {
   let game, storage;
@@ -68,9 +73,87 @@ describe('game from menu to result', () => {
     game.pointerUp();
     expect(game.state.phase).toBe('aim');           // below the minimum
     expect(document.getElementById('toast').textContent).toContain('rope');
-    throwHead(game, { lift: 0.8 });
+    throwHead(game, { lift: 0.5 });
     expect(game.state.phase).toBe('drop');
-    expect(game.state.dropLift).toBeCloseTo(0.8, 2);
+    expect(game.state.releaseLift).toBeCloseTo(0.5, 2);
+    expect(game.state.releaseKind).toBe('normal');
+    expect(game.state.dropLift).toBeCloseTo(0.5, 2);    // below the golden zone: launch from the actual pull
+  });
+
+  it('the golden zone is drawn on the rope meter', () => {
+    startFirstHead(game);
+    const band = document.querySelector('#power .zone');
+    expect(parseFloat(band.style.bottom)).toBeCloseTo(TUNING.goldenZoneMin * 100, 1);
+    expect(parseFloat(band.style.height)).toBeCloseTo((TUNING.goldenZoneMax - TUNING.goldenZoneMin) * 100, 1);
+  });
+
+  it('releasing inside the golden zone is a clean drop with a bonus', () => {
+    startFirstHead(game);
+    game.pointerDown(200, 100);
+    game.pointerMove(200, 100 + 450 * 0.8);
+    game.tick(DT);
+    expect(document.getElementById('power').classList.contains('golden')).toBe(true);
+    game.pointerUp();
+    expect(game.state.releaseKind).toBe('golden');
+    expect(game.state.dropLift).toBeCloseTo(TUNING.goldenZoneMax, 6);
+    expect(game.state.launchMul).toBeCloseTo(1 + TUNING.goldenBonus, 6);
+    expect(toast()).toBe('Clean drop!');
+    drive(game, 1, () => game.state.phase === 'roll');
+    expect(game.internals.headBody.velocity.z).toBeLessThan(-(TUNING.launchBase + TUNING.goldenZoneMax * TUNING.launchPerLift));
+  });
+
+  it('holding the rope above the zone strains it and then snaps it', () => {
+    startFirstHead(game);
+    game.pointerDown(200, 100);
+    game.pointerMove(200, 100 + 450);                 // full pull
+    game.tick(DT * 10);
+    expect(document.getElementById('power').classList.contains('strain')).toBe(true);
+    expect(document.getElementById('hint').textContent).toContain('straining');
+    drive(game, TUNING.strainTime + 0.2, () => game.state.phase !== 'aim');
+    expect(game.state.releaseKind).toBe('snap');
+    expect(game.state.dragging).toBe(false);
+    expect(Math.abs(game.state.launchWobble)).toBe(TUNING.snapWobble);
+    expect(game.internals.gil.rope.visible).toBe(false);
+    expect(toast()).toBe('The rope snapped!');
+    game.pointerUp();                                 // lifting the finger afterwards changes nothing
+    expect(game.state.releaseKind).toBe('snap');
+    // the next head gets a fresh rope
+    drive(game, 60, () => ['pick', 'result'].includes(game.state.phase));
+    if (game.state.phase === 'pick') {
+      click('[data-h="1"]');
+      expect(game.internals.gil.rope.visible).toBe(true);
+      expect(game.state.strainT).toBe(0);
+    }
+  });
+
+  it('a sideways drag sets spin and shows the arrow; a vertical drag does not', () => {
+    startFirstHead(game);
+    game.pointerDown(200, 100);
+    game.pointerMove(260, 100 + 450 * 0.5);           // 60 px sideways on a 400 px screen
+    game.tick(DT);
+    expect(game.state.spin).toBeCloseTo(0.5, 6);
+    expect(document.getElementById('spin').classList.contains('hidden')).toBe(false);
+    game.pointerUp();
+    expect(game.state.dropSpin).toBeCloseTo(0.5, 6);
+    drive(game, 1, () => game.state.phase === 'roll');
+    expect(document.getElementById('spin').classList.contains('hidden')).toBe(true);
+  });
+
+  it('a slightly crooked vertical drag gives no spin', () => {
+    startFirstHead(game);
+    throwHead(game, { lift: 0.5, dx: 15 });
+    expect(game.state.dropSpin).toBe(0);
+  });
+
+  it('desktop: hold Space to pull, hold → while letting go for spin', () => {
+    startFirstHead(game);
+    game.spaceDown();
+    game.setKey('right', true);
+    drive(game, 0.8 / TUNING.liftKeySpeed, () => false);
+    game.spaceUp();
+    game.setKey('right', false);
+    expect(game.state.releaseKind).toBe('golden');
+    expect(game.state.dropSpin).toBe(1);
   });
 
   it('a full attempt ends in the head picker or the result screen', () => {

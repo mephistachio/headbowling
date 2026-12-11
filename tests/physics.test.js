@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import CANNON from '../src/lib/cannon.js';
 import { HEADS } from '../src/config/heads.js';
-import { COLLISION } from '../src/config/constants.js';
+import { COLLISION, TUNING } from '../src/config/constants.js';
 import { createPhysics, addStaticBox } from '../src/physics/world.js';
 import { pinLayout, createPinBody, isKnocked } from '../src/physics/pins.js';
-import { createHeadBody, detachProsthetic, createLooseNose, NOSE_OFFSET } from '../src/physics/head.js';
-import { headParam, readSteering } from '../src/physics/control.js';
+import { createHeadBody, detachProsthetic, createLooseNose, launchHead, NOSE_OFFSET } from '../src/physics/head.js';
+import { headParam, readSteering, applyHook } from '../src/physics/control.js';
 
 const head = id => HEADS.find(h => h.id === id);
 const canCollide = (a, b) => (a.collisionFilterGroup & b.collisionFilterMask) !== 0 && (b.collisionFilterGroup & a.collisionFilterMask) !== 0;
@@ -83,5 +83,51 @@ describe('steering', () => {
     const gyro = { on: true, g: -30, b: 0, g0: 0, b0: 0 };
     expect(readSteering({ gyro, input: { ...idle, touch: true, touchX: 400 }, width: 400 }).s).toBe(1);
     expect(readSteering({ gyro, input: { ...idle, touch: true, touchX: 400, left: true }, width: 400 }).s).toBe(-1);
+  });
+});
+
+describe('launch', () => {
+  const fresh = () => { const { world, mats } = createPhysics(); return createHeadBody(world, mats.head, head('peasant')); };
+
+  it('without options it launches straight, exactly as before', () => {
+    const b = fresh();
+    const V = launchHead(b, 0.5);
+    expect(V).toBeCloseTo(TUNING.launchBase + 0.5 * TUNING.launchPerLift, 6);
+    expect(b.velocity.x).toBe(0);
+    expect(b.velocity.z).toBeCloseTo(-V, 6);
+  });
+
+  it('the golden bonus scales the forward speed', () => {
+    const plain = launchHead(fresh(), 0.88);
+    const golden = launchHead(fresh(), 0.88, { speedMul: 1 + TUNING.goldenBonus });
+    expect(golden / plain).toBeCloseTo(1 + TUNING.goldenBonus, 6);
+  });
+
+  it('wobble kicks the head sideways to its side', () => {
+    const l = fresh(); launchHead(l, 0.88, { wobble: -1 });
+    const r = fresh(); launchHead(r, 0.88, { wobble: 1 });
+    expect(l.velocity.x).toBeCloseTo(-TUNING.wobbleSideSpeed, 6);
+    expect(r.velocity.x).toBeCloseTo(TUNING.wobbleSideSpeed, 6);
+    expect(r.angularVelocity.y).toBeGreaterThan(0);
+  });
+});
+
+describe('hook', () => {
+  const laneStart = { x: 0, y: 0, z: -100 };
+  const at = z => { const { world, mats } = createPhysics(); const b = createHeadBody(world, mats.head, head('peasant')); b.position.set(0, 0.5, z); return { world, b }; };
+
+  it('pushes the head towards the spin side on the first metres of the lane', () => {
+    for (const spin of [-1, 1]) {
+      const { b } = at(-102);
+      applyHook(b, spin, laneStart);
+      expect(Math.sign(b.force.x)).toBe(spin);
+      expect(Math.abs(b.force.x)).toBeCloseTo(TUNING.hookForce, 6);
+      expect(b.force.z).toBe(0);
+    }
+  });
+
+  it('does nothing without spin or past the hook zone', () => {
+    const a = at(-102); applyHook(a.b, 0, laneStart); expect(a.b.force.x).toBe(0);
+    const c = at(laneStart.z - TUNING.hookZone - 0.1); applyHook(c.b, 1, laneStart); expect(c.b.force.x).toBe(0);
   });
 });

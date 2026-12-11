@@ -29,13 +29,26 @@ export function applySteering(body, fwd, s, f, steerMul) {
   body.applyForce(new CANNON.Vec3(rx * k + fwd.x * f * TUNING.pushForce, 0, rz * k + fwd.z * f * TUNING.pushForce), body.position);
 }
 
-/** Keeps the head above a minimum speed that depends on how high the blade was raised. */
-export function applyAssist(body, tf, dropLift, H, noseOff) {
+/**
+ * Keeps the head above a minimum speed that depends on how high the blade was raised.
+ * speedMul carries the golden-zone bonus through the whole run.
+ */
+export function applyAssist(body, tf, dropLift, H, noseOff, speedMul = 1) {
   const v = body.velocity;
   const vf = v.x * tf.x + v.z * tf.z;
-  const target = (TUNING.assistBase + dropLift * TUNING.assistPerLift) * headParam(H, noseOff, 'speed');
+  const target = (TUNING.assistBase + dropLift * TUNING.assistPerLift) * headParam(H, noseOff, 'speed') * speedMul;
   if (vf < target) {
     const k = TUNING.assistForce * H.mass / 4;
     body.applyForce(new CANNON.Vec3(tf.x * k, 0, tf.z * k), body.position);
   }
+}
+
+/**
+ * Hook on the bowling lane: a sideways force from the spin set at release.
+ * The lane runs along -z, so +x is the player's right. Acts only on the first hookZone metres of the lane.
+ */
+export function applyHook(body, spin, laneStart) {
+  if (!spin) return;
+  if (body.position.z < laneStart.z - TUNING.hookZone) return;
+  body.applyForce(new CANNON.Vec3(spin * TUNING.hookForce, 0, 0), body.position);
 }

@@ -40,6 +40,17 @@ body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ca
 #power{position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:24px;height:38vh;max-height:300px;
   border-radius:12px;background:rgba(243,233,214,.14);border:2px solid rgba(243,233,214,.45);overflow:hidden;pointer-events:none}
 #power i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(to top,var(--brass),var(--rouge))}
+/* golden zone: release inside it for a clean drop (GDD → "Rope tension") */
+#power .zone{position:absolute;left:0;right:0;bottom:72%;height:16%;
+  background:rgba(224,169,58,.28);border-top:2px solid var(--brass);border-bottom:2px solid var(--brass)}
+#power.golden{border-color:var(--brass);box-shadow:0 0 14px rgba(224,169,58,.75)}
+#power.strain{border-color:var(--rouge);animation:strain .07s linear infinite alternate}
+@keyframes strain{from{transform:translateX(calc(var(--strain,0) * -3px))}to{transform:translateX(calc(var(--strain,0) * 3px))}}
+/* spin preview: a curved arrow that flips with direction and grows with amount */
+#spin{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);color:var(--brass);pointer-events:none;
+  transform:translateX(-50%) scaleX(var(--dir,1)) scale(calc(.6 + var(--amount,0) * .4));opacity:calc(.45 + var(--amount,0) * .55);
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+@media (prefers-reduced-motion: reduce){ #power.strain{animation:none} }
 
 #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--veil)}
 .card{background:var(--card);color:var(--card-ink);width:min(380px,100%);border-radius:6px;padding:26px 22px 20px;

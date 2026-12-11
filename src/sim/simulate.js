@@ -3,18 +3,23 @@ import { LEVELS } from '../config/levels.js';
 import { HEADS } from '../config/heads.js';
 import { TUNING, PIN_COUNT } from '../config/constants.js';
 import { clamp } from '../core/math.js';
+import { seededRandom } from '../core/random.js';
 import { createPhysics, addStaticBox } from '../physics/world.js';
 import { generateTrackPoints, trackLayout, trackDir } from '../physics/track.js';
 import { pinLayout, createPinBody, isKnocked } from '../physics/pins.js';
 import { createHeadBody, launchHead, detachProsthetic, watchHardImpacts } from '../physics/head.js';
-import { applySteering, applyAssist, headParam } from '../physics/control.js';
+import { applySteering, applyAssist, applyHook, headParam } from '../physics/control.js';
 import { rollStep } from '../physics/rules.js';
+import { releaseOutcome, DEFAULT_ZONE } from '../game/release.js';
 
-/** Simple bot: aims a little ahead along the track and damps sideways speed. */
-export function autopilot({ pos, vel, pts, idx, fwd, phase, laneStart }) {
+/**
+ * Simple bot: aims a little ahead along the track and damps sideways speed.
+ * On the lane it aims at laneStart.x + laneAim (0 = centre, negative = left).
+ */
+export function autopilot({ pos, vel, pts, idx, fwd, phase, laneStart, laneAim = 0 }) {
   const speed = Math.hypot(vel.x, vel.z);
   const tgt = phase === 'bowl'
-    ? { x: laneStart.x, z: pos.z - 4 }
+    ? { x: laneStart.x + laneAim, z: pos.z - 4 }
     : pts[Math.min(idx + 2 + Math.round(speed / 4), pts.length - 1)];
   const rx = -fwd.z, rz = fwd.x;
   const off = (tgt.x - pos.x) * rx + (tgt.z - pos.z) * rz;
@@ -24,33 +29,48 @@ export function autopilot({ pos, vel, pts, idx, fwd, phase, laneStart }) {
 
 /**
  * Runs one attempt without rendering, using the same rules as the game.
- * Returns { outcome: 'reached'|'fell'|'stopped'|'timeout', time, knocked, noseDropped }.
+ * lift is the raw pull at release; zone, strainT and snapped go through the same release rules as the game.
+ * spin -1..1 hooks the head on the lane. laneAim shifts where the bot aims on the lane.
+ * Returns { outcome: 'reached'|'fell'|'stopped'|'timeout', release, time, knocked, pinsDown, xAtPins, idx, noseDropped }.
  */
-export function simulateRun({ levelIdx, headId, lift, noseAt = 0.5, maxTime = 90, bot = autopilot }) {
+export function simulateRun({
+  levelIdx, headId, lift,
+  spin = 0, zone = DEFAULT_ZONE, strainT = 0, snapped = false, laneAim = 0,
+  noseAt = 0.5, maxTime = 90, bot = autopilot, seed = 1
+}) {
   const level = LEVELS[levelIdx];
   const H = HEADS.find(h => h.id === headId);
+  const rng = seededRandom(seed);
   const { world, mats } = createPhysics();
   const pts = generateTrackPoints(level);
   const { boxes, laneStart } = trackLayout(level, pts);
   boxes.forEach(b => addStaticBox(world, mats.track, b));
   const pins = pinLayout(laneStart).map(p => ({ body: createPinBody(world, mats.pin, p), baseY: p.y }));
 
+  const release = releaseOutcome({ lift, zone, strainT, snapped, rng });
   const head = createHeadBody(world, mats.head, H);
-  launchHead(head, lift);
+  launchHead(head, release.launchLift, { speedMul: release.speedMul, wobble: release.wobble });
 
   const dt = TUNING.physicsStep;
   const fwd = new THREE.Vector3(0, 0, -1);
   const lanes = new THREE.Vector3(0, 0, -1);
-  let t = 0, idx = 0, stopT = 0, rollT = 0, bowlT = 0, reachedAt = 0;
+  const firstPinZ = laneStart.z - 6;
+  let t = 0, idx = 0, stopT = 0, rollT = 0, bowlT = 0, reachedAt = 0, xAtPins = null;
   let phase = 'roll', noseOff = !H.prosthetic, nosePending = false, noseDropped = false;
   if (H.prosthetic) watchHardImpacts(head, () => { if (!noseOff && rollT >= TUNING.noseMinTime) nosePending = true; });
+
+  const done = (outcome, extra = {}) => ({
+    outcome, release: release.kind, time: t, knocked: 0, pinsDown: [], xAtPins, idx, noseDropped, ...extra
+  });
 
   while (t < maxTime) {
     t += dt;
     fwd.lerp(phase === 'roll' ? trackDir(pts, idx) : lanes, 1 - Math.pow(0.03, dt)).normalize();
-    const { s, f } = bot({ pos: head.position, vel: head.velocity, pts, idx, fwd, phase, laneStart });
-    applySteering(head, fwd, s, f, headParam(H, noseOff, 'steer'));
-    if (phase === 'roll') applyAssist(head, trackDir(pts, idx), lift, H, noseOff);
+    const { s, f } = bot({ pos: head.position, vel: head.velocity, pts, idx, fwd, phase, laneStart, laneAim });
+    const laneMul = phase === 'bowl' ? TUNING.laneSteerMul : 1;
+    applySteering(head, fwd, s, f, headParam(H, noseOff, 'steer') * laneMul);
+    if (phase === 'roll') applyAssist(head, trackDir(pts, idx), release.launchLift, H, noseOff, release.speedMul);
+    else applyHook(head, spin, laneStart);
     world.step(dt);
 
     if (phase === 'roll') {
@@ -60,15 +80,16 @@ export function simulateRun({ levelIdx, headId, lift, noseAt = 0.5, maxTime = 90
       if (!noseOff && (nosePending || idx > (pts.length - 1) * noseAt)) {
         detachProsthetic(head); noseOff = true; noseDropped = true;
       }
-      if (r.outcome === 'fell' || r.outcome === 'stopped') return { outcome: r.outcome, time: t, knocked: 0, idx, noseDropped };
+      if (r.outcome === 'fell' || r.outcome === 'stopped') return done(r.outcome);
       if (r.outcome === 'lane') { phase = 'bowl'; reachedAt = t; }
     } else {
       bowlT += dt;
-      const n = pins.filter(p => isKnocked(p.body, p.baseY)).length;
-      if (bowlT > TUNING.bowlTime || (n === PIN_COUNT && bowlT > TUNING.bowlEarly)) {
-        return { outcome: 'reached', time: reachedAt, knocked: n, idx, noseDropped };
+      if (xAtPins === null && head.position.z <= firstPinZ) xAtPins = head.position.x - laneStart.x;
+      const down = pins.map((p, i) => (isKnocked(p.body, p.baseY) ? i : -1)).filter(i => i >= 0);
+      if (bowlT > TUNING.bowlTime || (down.length === PIN_COUNT && bowlT > TUNING.bowlEarly)) {
+        return done('reached', { time: reachedAt, knocked: down.length, pinsDown: down });
       }
     }
   }
-  return { outcome: 'timeout', time: t, knocked: 0, idx, noseDropped };
+  return done('timeout');
 }

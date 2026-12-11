@@ -25,7 +25,8 @@ export function buildGuillotine(parent) {
   shape.moveTo(-0.9, 0); shape.lineTo(0.9, 0.42); shape.lineTo(0.9, 1.0); shape.lineTo(-0.9, 1.0); shape.lineTo(-0.9, 0);
   const bg = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
   bg.translate(0, 0, -0.03);
-  const bm = new THREE.Mesh(bg, M.metal); bm.castShadow = true; blade.add(bm);
+  const bladeMat = M.metal.clone(); // own material so the golden-release glint does not leak elsewhere
+  const bm = new THREE.Mesh(bg, bladeMat); bm.castShadow = true; blade.add(bm);
   const wt = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 0.2), M.dark);
   wt.position.y = 1.15; wt.castShadow = true; blade.add(wt);
   g.add(blade);
@@ -43,7 +44,25 @@ export function buildGuillotine(parent) {
   handle.rotation.z = Math.PI / 2; handle.position.x = 1.56; handle.castShadow = true; g.add(handle);
 
   parent.add(g);
-  return { group: g, blade, rope, rope2, handle, pulley };
+  return { group: g, blade, bladeMat, rope, rope2, handle, pulley };
+}
+
+/** Rope shake while it strains above the golden zone. amount 0..1, t: seconds. */
+export function setRopeStrain(gil, amount, t) {
+  const dx = amount > 0 ? Math.sin(t * 70) * 0.03 * amount : 0;
+  gil.rope2.position.x = 1.56 + dx;
+  gil.handle.position.x = 1.56 + dx;
+  gil.rope.position.x = dx * 0.5;
+}
+
+/** A snapped rope: the piece holding the blade disappears until the next attempt. */
+export function setRopeSnapped(gil, snapped) {
+  gil.rope.visible = !snapped;
+}
+
+/** Golden-release glint on the blade. v 0..1, fades out from the game loop. */
+export function setGlint(gil, v) {
+  gil.bladeMat.emissive.setRGB(0.9 * v, 0.68 * v, 0.2 * v);
 }
 
 /** y: world height of the blade's lower edge. The handle goes down as the blade goes up. */
