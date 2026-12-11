@@ -7,17 +7,18 @@ import { createPhysics, addStaticBox } from '../physics/world.js';
 import { generateTrackPoints, trackLayout, trackDir } from '../physics/track.js';
 import { pinLayout, createPinBody, isKnocked } from '../physics/pins.js';
 import { createHeadBody, launchHead, detachProsthetic, createLooseNose, watchHardImpacts } from '../physics/head.js';
-import { readSteering, applySteering, applyAssist, headParam } from '../physics/control.js';
+import { readSteering, applySteering, applyAssist, applyHook, headParam } from '../physics/control.js';
 import { rollStep, progressPct } from '../physics/rules.js';
 import { evaluateAttempt } from './scoring.js';
 import { loadUnlocked, saveUnlocked } from './progress.js';
 import { createState, resetRound } from './state.js';
+import { rollZone, classifyPull, stepStrain, strainLevel, releaseOutcome, spinFromDrag, spinFromKeys } from './release.js';
 import { createStage } from '../render/stage.js';
 import { createCameraRig } from '../render/cameraRig.js';
 import { disposeGroup } from '../render/materials.js';
 import { makeHeadMesh, animateNervous, makeLooseNoseMesh } from '../render/headMesh.js';
 import { makePinMesh } from '../render/pinMesh.js';
-import { buildGuillotine, setBlade } from '../render/guillotine.js';
+import { buildGuillotine, setBlade, setRopeStrain, setRopeSnapped, setGlint } from '../render/guillotine.js';
 import { buildLevelMeshes } from '../render/levelMeshes.js';
 import { createConfetti } from '../render/confetti.js';
 import { createDom } from '../ui/dom.js';
@@ -154,7 +155,14 @@ export function createGame({
     resetRound(S);
     rig.reset();
     rig.setShake(0);
+    S.zone = rollZone(rng);
     setBlade(G.gil, BLADE_LOW);
+    setRopeSnapped(G.gil, false);
+    setRopeStrain(G.gil, 0, 0);
+    setGlint(G.gil, 0);
+    dom.zone(S.zone);
+    dom.meter('below', 0);
+    dom.spin(0);
     dom.progress(0);
     dom.level(t('hud.levelHead', { level: levelName(G.level), n: S.used, total: HEADS.length }));
     dom.hide();
@@ -201,34 +209,62 @@ export function createGame({
 
   /* ---------- guillotine ---------- */
 
-  function release() {
+  /** Lets go of the rope. snapped: the rope gave way on its own (GDD → "Rope tension"). */
+  function release(snapped = false) {
     if (S.phase !== 'aim') return;
-    if (S.lift < TUNING.minLift) { S.lift = 0; dom.toast(t('toast.pullRope')); return; }
+    if (!snapped && S.lift < TUNING.minLift) { S.lift = 0; dom.toast(t('toast.pullRope')); return; }
+    const out = releaseOutcome({ lift: S.lift, zone: S.zone, strainT: S.strainT, snapped, rng });
     S.phase = 'drop';
     S.bladeV = 0;
     S.bladeFalling = true;
-    S.dropLift = S.lift;
+    S.dragging = false;
+    input.space = false;
+    S.releaseLift = S.lift;
+    S.releaseKind = out.kind;
+    S.dropLift = out.launchLift;
+    S.launchMul = out.speedMul;
+    S.launchWobble = out.wobble;
+    S.dropSpin = S.spin;
+    setRopeStrain(G.gil, 0, 0);
+    dom.meter('below', 0);
+    if (out.kind === 'golden') { S.glint = 1; dom.toast(t('toast.cleanDrop')); }
+    if (out.kind === 'snap') { S.ropeSnapped = true; setRopeSnapped(G.gil, true); rig.setShake(0.3); dom.toast(t('toast.ropeSnapped')); }
     dom.hint('…');
   }
 
   function updateBlade(dt) {
     if (S.phase === 'aim') {
-      if (input.space) S.lift = clamp(S.lift + dt * TUNING.liftKeySpeed, 0, 1);
+      if (input.space) {
+        S.lift = clamp(S.lift + dt * TUNING.liftKeySpeed, 0, 1);
+        S.spin = spinFromKeys(input);
+      }
       S.bladeY = lerp(BLADE_LOW, BLADE_HIGH, S.lift);
-    } else if (S.bladeFalling) {
+      const st = stepStrain(S.strainT, S.lift, S.zone, dt);
+      S.strainT = st.strainT;
+      const kind = classifyPull(S.lift, S.zone);
+      const strain = strainLevel(S.strainT);
+      dom.meter(kind, strain);
+      dom.spin(S.spin);
+      setRopeStrain(G.gil, kind === 'above' ? strain : 0, S.t);
+      if (kind === 'above' && strain > 0) dom.hint(t('hint.strain'));
+      else dom.hint(t(isTouch ? 'hint.aimTouch' : 'hint.aimDesktop'));
+      if (st.snapped) release(true);
+    }
+    if (S.bladeFalling) {
       S.bladeV += TUNING.bladeGravity * dt;
       S.bladeY -= S.bladeV * dt;
       if (!S.cut && S.bladeY <= Y0 + TUNING.cutHeight) cut();
       if (S.bladeY <= Y0 + TUNING.bladeRest) { S.bladeY = Y0 + TUNING.bladeRest; S.bladeFalling = false; }
     }
     setBlade(G.gil, S.bladeY);
-    dom.powerLevel((S.phase === 'aim' ? S.lift : S.dropLift) * 100);
+    dom.powerLevel((S.phase === 'aim' ? S.lift : S.releaseLift) * 100);
   }
 
   function cut() {
     S.cut = true;
     G.headBody = createHeadBody(G.world, G.mats.head, S.head);
-    launchHead(G.headBody, S.dropLift);
+    launchHead(G.headBody, S.dropLift, { speedMul: S.launchMul, wobble: S.launchWobble });
+    dom.spin(0);
     fx.burst({ x: HEAD_START.x, y: HEAD_START.y + 0.2, z: HEAD_START.z + 0.4 }, 45);
     rig.setShake(0.35);
     S.phase = 'roll';
@@ -260,14 +296,14 @@ export function createGame({
 
   /* ---------- rolling and bowling ---------- */
 
-  function steer() {
+  function steer(mul = 1) {
     const { s, f } = readSteering({ gyro: gyro.state, input, width: viewport().w });
-    applySteering(G.headBody, rig.fwd, s, f, headParam(S.head, S.noseOff, 'steer'));
+    applySteering(G.headBody, rig.fwd, s, f, headParam(S.head, S.noseOff, 'steer') * mul);
   }
 
   function updateRoll(dt) {
     steer();
-    applyAssist(G.headBody, trackDir(G.pts, S.idx), S.dropLift, S.head, S.noseOff);
+    applyAssist(G.headBody, trackDir(G.pts, S.idx), S.dropLift, S.head, S.noseOff, S.launchMul);
     S.rollT += dt;
     const res = rollStep({
       pos: G.headBody.position, speed: G.headBody.velocity.length(),
@@ -284,7 +320,8 @@ export function createGame({
   }
 
   function updateBowl(dt) {
-    steer();
+    steer(TUNING.laneSteerMul);              // weaker steering on the lane so the hook matters
+    applyHook(G.headBody, S.dropSpin, G.laneStart);
     S.bowlT += dt;
     const n = G.pins.filter(p => isKnocked(p.body, p.baseY)).length;
     dom.hint(t('hint.knocked', { n: PIN_COUNT - G.pins.length + n, total: PIN_COUNT }));
@@ -297,7 +334,8 @@ export function createGame({
   function tick(dt) {
     S.t += dt;
     if (S.phase === 'aim' || S.phase === 'drop' || S.bladeFalling) updateBlade(dt);
-    if (!G.headBody) animateNervous(G.headVis, S.lift, S.t);
+    if (!G.headBody) animateNervous(G.headVis, Math.min(1, S.lift + strainLevel(S.strainT) * 0.5), S.t);
+    if (S.glint > 0) { S.glint = Math.max(0, S.glint - dt * 1.5); setGlint(G.gil, S.glint); }
 
     if (G.world && (S.phase === 'roll' || S.phase === 'bowl' || S.phase === 'result')) {
       G.world.step(TUNING.physicsStep, dt, TUNING.maxSubSteps);
@@ -319,11 +357,14 @@ export function createGame({
   /* ---------- input ---------- */
 
   function pointerDown(x, y) {
-    if (S.phase === 'aim') { S.dragging = true; S.dragStartY = y; S.dragBase = S.lift; }
+    if (S.phase === 'aim') { S.dragging = true; S.dragStartX = x; S.dragStartY = y; S.dragBase = S.lift; }
     else if (S.phase === 'roll' || S.phase === 'bowl') { input.touch = true; input.touchX = x; }
   }
   function pointerMove(x, y) {
-    if (S.dragging) S.lift = clamp(S.dragBase + (y - S.dragStartY) / (viewport().h * TUNING.liftDragScreens), 0, 1);
+    if (S.dragging) {
+      S.lift = clamp(S.dragBase + (y - S.dragStartY) / (viewport().h * TUNING.liftDragScreens), 0, 1);
+      S.spin = spinFromDrag(x - S.dragStartX, viewport().w);
+    }
     if (input.touch) input.touchX = x;
   }
   function pointerUp() {

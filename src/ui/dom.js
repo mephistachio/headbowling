@@ -1,4 +1,7 @@
-/** Thin wrapper over the HUD and overlay so game logic never touches the DOM directly. */
+/**
+ * Thin wrapper over the HUD and overlay so game logic never touches the DOM directly.
+ * Every method tolerates a missing element, so tests and older markup never crash the game.
+ */
 export function createDom(doc) {
   const $ = id => doc.getElementById(id);
   const overlay = $('overlay');
@@ -6,14 +9,44 @@ export function createDom(doc) {
 
   return {
     overlay,
-    hud(on) { $('hud').classList.toggle('hidden', !on); },
-    power(on) { $('power').classList.toggle('hidden', !on); },
-    powerLevel(pct) { $('power').firstElementChild.style.height = pct + '%'; },
-    progress(pct) { $('progress').firstElementChild.style.width = pct.toFixed(1) + '%'; },
-    level(text) { $('level').textContent = text; },
-    hint(text) { $('hint').textContent = text; },
+    hud(on) { $('hud')?.classList.toggle('hidden', !on); },
+    power(on) {
+      $('power')?.classList.toggle('hidden', !on);
+      if (!on) this.spin(0);
+    },
+    powerLevel(pct) { const fill = $('power')?.firstElementChild; if (fill) fill.style.height = pct + '%'; },
+    /** Golden band on the rope meter. zone: { min, max } as 0..1. */
+    zone(zone) {
+      const band = $('power')?.querySelector('.zone');
+      if (!band) return;
+      band.style.bottom = (zone.min * 100).toFixed(1) + '%';
+      band.style.height = ((zone.max - zone.min) * 100).toFixed(1) + '%';
+    },
+    /** Meter state while pulling: 'below' | 'golden' | 'above', plus strain 0..1. */
+    meter(kind, strain) {
+      const el = $('power');
+      if (!el) return;
+      el.classList.toggle('golden', kind === 'golden');
+      el.classList.toggle('strain', kind === 'above' && strain > 0);
+      el.style.setProperty('--strain', strain.toFixed(2));
+    },
+    /** Spin preview arrow. v -1..1; 0 hides it. */
+    spin(v) {
+      const el = $('spin');
+      if (!el) return;
+      const on = Math.abs(v) > 0.01;
+      el.classList.toggle('hidden', !on);
+      if (on) {
+        el.style.setProperty('--dir', v < 0 ? -1 : 1);
+        el.style.setProperty('--amount', Math.abs(v).toFixed(2));
+      }
+    },
+    progress(pct) { const fill = $('progress')?.firstElementChild; if (fill) fill.style.width = pct.toFixed(1) + '%'; },
+    level(text) { const el = $('level'); if (el) el.textContent = text; },
+    hint(text) { const el = $('hint'); if (el) el.textContent = text; },
     toast(text) {
       const el = $('toast');
+      if (!el) return;
       el.textContent = text;
       el.classList.add('on');
       clearTimeout(toastTimer);

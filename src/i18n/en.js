@@ -4,7 +4,7 @@ export default {
 
   'menu.intro': 'Pull the rope, let the blade drop and roll the head into the pins. You get three heads per track to knock down all 10.',
   'menu.controlsTouch': 'Tilt your phone to steer, holding it upright. Your finger works too.',
-  'menu.controlsDesktop': 'On desktop: hold Space to pull the rope, arrow keys ← → to steer.',
+  'menu.controlsDesktop': 'On desktop: hold Space to pull the rope, hold ← or → as you let go for spin, arrow keys ← → to steer.',
 
   'picker.intro': 'Three heads for 10 pins. Choose which one goes first.',
   'picker.stats': 'Pins standing: {standing}. Heads left: {heads}.',
@@ -15,8 +15,9 @@ export default {
   'button.next': 'Next track',
 
   'hud.levelHead': '{level}, head {n} of {total}',
-  'hint.aimTouch': 'Drag down to pull the rope. Let go any time!',
-  'hint.aimDesktop': 'Hold Space or drag the mouse down. Let go any time!',
+  'hint.aimTouch': 'Drag down to pull the rope and let go in the gold zone. Drag sideways for spin.',
+  'hint.aimDesktop': 'Hold Space and let go in the gold zone. Hold ← or → as you let go for spin.',
+  'hint.strain': 'The rope is straining! Let go!',
   'hint.rollGyro': 'Tilt your phone to steer',
   'hint.rollTouch': 'Hold your finger on the left or right',
   'hint.rollDesktop': '← → to steer, ↑ to push',
@@ -25,6 +26,8 @@ export default {
   'toast.pullRope': 'Pull the rope down',
   'toast.noGyro': 'Tilt is unavailable, steer with your finger',
   'toast.noseOff': 'The nose fell off!',
+  'toast.cleanDrop': 'Clean drop!',
+  'toast.ropeSnapped': 'The rope snapped!',
 
   'reason.fell': 'The head rolled off the track. Keep it closer to the centre on bends.',
   'reason.stopped': 'The head stopped. Raise the blade higher for more speed.',

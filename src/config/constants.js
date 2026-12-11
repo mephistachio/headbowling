@@ -26,5 +26,19 @@ export const TUNING = Object.freeze({
   stopSpeed: 0.4, stopTime: 1.8, fallDepth: 2.5,
   bowlTime: 4.5, bowlEarly: 1.8,
   noseMinTime: 2, noseImpact: 4.5, noseAtMin: 0.3, noseAtRange: 0.35,
-  physicsStep: 1 / 60, maxSubSteps: 4
+  physicsStep: 1 / 60, maxSubSteps: 4,
+
+  // rope tension (GDD → "Rope tension"); pull values are fractions of the full pull, 0..1
+  goldenZoneMin: 0.72, goldenZoneMax: 0.88, zoneJitter: 0.04,
+  goldenBonus: 0.15,                 // launch and speed-assist multiplier for a clean drop
+  strainTime: 1.0, strainDecay: 2,   // seconds above the zone before the rope snaps; decay rate below it
+  strainWobble: 0.35, snapWobble: 1, // launch wobble for a strained release (at full strain) and for a snap
+  wobbleSideSpeed: 1.6, wobbleSpin: 4,
+
+  // spin (GDD → "Spin")
+  spinScreenFraction: 0.25,          // horizontal drag, as a fraction of screen width, for full spin
+  spinDeadzone: 0.2,                 // ignore small drift on a normal vertical drag
+  hookForce: 9,                      // newtons of sideways force on the lane at full spin
+  hookZone: 9,                       // metres from the start of the lane where the hook acts
+  laneSteerMul: 0.35                 // steering strength on the lane, so the hook matters
 });

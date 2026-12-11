@@ -23,20 +23,21 @@ Producer review (D-004) found the weakest moment is the guillotine: today "pull 
 
 ## Rope tension (release scope)
 - The rope meter shows a **golden zone**, a band near the top (start: 72–88% of the pull).
-- **Release in the zone:** a "clean drop": launch speed bonus (start: +15%), blade glint, a satisfying "ting", no launch wobble.
-- **Above the zone the rope strains:** it creaks, frays and shakes. Staying above the zone for longer than `strainTime` (start: 1.0 s) **snaps the rope**: the blade drops at once, no bonus, the head launches with a random sideways wobble.
+- **Release in the zone:** a "clean drop": the launch counts as if released at the top of the zone, plus a bonus (start: +15%) on the launch and on the speed assist for the whole run. Blade glint, a satisfying "ting", no launch wobble.
+- **Above the zone the rope strains:** it creaks, frays and shakes, and the extra pull adds **no speed** (the launch counts as the top of the zone, without the bonus). The longer it strains, the more sideways wobble the launch gets. Staying above the zone for longer than `strainTime` (start: 1.0 s) **snaps the rope**: the blade drops at once, no bonus, full sideways wobble. Strain decays twice as fast as it builds when the pull drops back.
 - **Below the zone:** a normal drop, exactly as now.
-- Design promise: a golden-zone release is the best launch. A full pull is never better on average (checked by a balance test).
+- Design promise: a golden-zone release is the fastest launch. Whenever both reach the pins, golden beats a full pull, and a snap never beats golden (checked by balance tests).
+- Fastest is not always safest: the Noseless Marquis is too fast to hold after a golden release on the curvy tracks 2–3, while a softer pull gets him there. This is the intended speed-versus-control decision (a balance test checks that such a trade-off exists).
 - The zone may shift slightly per attempt (start: ±4%) so it stays a skill, not muscle memory. Tune after the playtest.
 - Upgrades interact: **Rope** raises the maximum pull, so the zone sits higher in speed terms; **Sharpness** reduces the snap wobble.
 - All numbers live in `TUNING` (`goldenZoneMin`, `goldenZoneMax`, `goldenBonus`, `strainTime`, `snapWobble`, `zoneJitter`).
 
 ## Spin (release scope)
-- While dragging the rope down, the finger's **horizontal offset at release** sets spin from −1 to +1 (start: a quarter of the screen width is full spin). On desktop: hold ← or → while releasing Space.
-- Spin is stored with the head and has **almost no effect while rolling** (steering stays the player's), then acts as a **hook on the bowling lane**: a sideways force that curves the head into the pins.
+- While dragging the rope down, the finger's **horizontal offset at release** sets spin from −1 to +1 (start: a quarter of the screen width is full spin). Small drift under 20% of full spin is ignored, so a slightly crooked vertical drag gives no spin. On desktop: hold ← or → while releasing Space.
+- Spin is stored with the head and has **no effect while rolling** (steering stays the player's), then acts as a **hook on the first 9 m of the bowling lane**: a constant sideways force that curves the head into the pins. Fast heads hook less, like a fast bowling ball: the Noseless Marquis barely curves.
 - Steering on the lane is reduced (start: 35% of normal) so the hook matters. `TUNING`: `spinScreenFraction`, `hookForce`, `laneSteerMul`.
 - A thin curved arrow on the rope screen previews the spin direction.
-- Design promise: with the same entry point, a hooked throw knocks down a different set of pins than a straight one, and a well-aimed hook strikes more often on track 1 (checked by a balance test).
+- Design promise: the hook visibly curves the head (at full spin the Peasant crosses the first pin row more than 0.5 m to the side on track 1), it changes which pins fall, and it never changes the run before the lane (checked by balance tests). Whether players strike more often with a hook is a playtest question, not a simulation one.
 
 ## Juice (release scope)
 Cheap feedback that turns a physics demo into a game:
