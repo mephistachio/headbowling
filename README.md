@@ -2,6 +2,8 @@
 
 A mobile browser game: a guillotine takes off a head, the head rolls down a curvy track, and at the end it bowls into ten pins.
 
+**Play the latest build:** https://mephistachio.github.io/headbowling/ (phone gyro needs HTTPS, so this is the recommended way to try it on a phone).
+
 ## How to play
 1. Pull the rope down to raise the blade. Let go any time: the higher the blade, the faster the head starts.
 2. Steer the head by tilting the phone (or by holding a finger on the left or right of the screen).
