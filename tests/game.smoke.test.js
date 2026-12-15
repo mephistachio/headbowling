@@ -9,7 +9,7 @@ const MARKUP = `
   <div id="stage"></div>
   <div id="hud" class="hidden"><div id="level"></div><div id="hint"></div><div id="progress"><i></i></div></div>
   <div id="power" class="hidden"><i></i><b class="zone"></b></div>
-  <div id="spin" class="hidden"></div>
+  <div id="spin" class="hidden"></div><div id="coach" class="hidden"></div>
   <div id="overlay"></div><div id="toast"></div>`;
 
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -190,5 +190,85 @@ describe('game from menu to result', () => {
     expect(game.state.phase).toBe('result');
     const won = game.internals.pins.length === 0;
     expect(storage.getItem('headbowl-unlocked')).toBe(won ? '2' : null);
+  });
+
+  it('the spin coach shows on the first two attempts ever, then never again', () => {
+    const coach = () => !document.getElementById('coach').classList.contains('hidden');
+    click('[data-l="0"]');
+    click('[data-h="0"]');
+    expect(coach()).toBe(true);
+    expect(document.getElementById('coach').textContent).toBe('Hold Space to pull. Hold ← or → as you let go to curve the head.');
+    game.spaceDown();                                  // first input dismisses it
+    expect(coach()).toBe(false);
+    game.spaceUp();
+    game.state.phase = 'between';                      // skip the throw
+    game.beginAttempt(1);
+    expect(coach()).toBe(true);                        // second attempt
+    game.beginAttempt(2);
+    expect(coach()).toBe(false);                       // third attempt: never again
+    expect(storage.getItem('headbowl-coach-spin')).toBe('3');
+  });
+
+  it('the coach is dismissed by the first drag, not only on release, and remembered across reloads', () => {
+    startFirstHead(game);
+    expect(document.getElementById('coach').classList.contains('hidden')).toBe(false);
+    game.pointerDown(200, 100);
+    expect(document.getElementById('coach').classList.contains('hidden')).toBe(true);
+    // a reload with the same storage: one attempt already counted, so the next one is still coached
+    document.body.innerHTML = MARKUP;
+    const again = createGame({ doc: document, storage, viewport: () => ({ w: 400, h: 1000 }), rng: () => 0.5 });
+    again.init();
+    click('[data-l="0"]');
+    click('[data-h="0"]');
+    expect(document.getElementById('coach').classList.contains('hidden')).toBe(false);
+  });
+
+  it('the touch coach text matches the requested wording', () => {
+    document.body.innerHTML = MARKUP;
+    const touch = createGame({ doc: document, isTouch: true, storage: memory(), viewport: () => ({ w: 400, h: 1000 }), rng: () => 0.5 });
+    touch.init();
+    click('[data-l="0"]');
+    click('[data-h="0"]');
+    expect(document.getElementById('coach').textContent).toBe('Drag down to pull. Swipe sideways while pulling to curve the head.');
+  });
+
+  it('broken storage never throws: the coach still shows for the current session', () => {
+    const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+    document.body.innerHTML = MARKUP;
+    const g = createGame({ doc: document, storage: broken, viewport: () => ({ w: 400, h: 1000 }), rng: () => 0.5 });
+    expect(() => { g.init(); click('[data-l="0"]'); click('[data-h="0"]'); }).not.toThrow();
+    expect(document.getElementById('coach').classList.contains('hidden')).toBe(false);
+    g.beginAttempt(1);
+    g.beginAttempt(2);                                 // the in-memory counter still stops it after two
+    expect(document.getElementById('coach').classList.contains('hidden')).toBe(true);
+  });
+
+  it('the hook trail exists only while bowling and is cleared afterwards', () => {
+    click('[data-l="0"]');
+    click('[data-h="0"]');
+    throwHead(game, { lift: 0.5, dx: 100 });
+    const trail = game.internals.trail;
+    drive(game, 40, () => game.state.phase === 'roll');
+    expect(trail.mesh.visible).toBe(false);
+    expect(drive(game, 60, () => game.state.phase === 'bowl')).toBe(true);
+    drive(game, 0.5, () => false);
+    expect(trail.mesh.visible).toBe(true);
+    expect(trail.count).toBeGreaterThan(2);
+    drive(game, 60, () => ['pick', 'result'].includes(game.state.phase));
+    expect(trail.count).toBe(0);
+    expect(trail.mesh.visible).toBe(false);
+  });
+
+  it('HUD text is not rewritten while it has not changed', () => {
+    click('[data-l="0"]');
+    click('[data-h="0"]');
+    throwHead(game, { lift: 0.5 });
+    drive(game, 60, () => game.state.phase === 'bowl');
+    const obs = new MutationObserver(() => {});
+    obs.observe(document.getElementById('hint'), { childList: true, characterData: true, subtree: true });
+    obs.takeRecords();
+    for (let i = 0; i < 20; i++) game.tick(DT);        // the head is still far from the pins
+    expect(obs.takeRecords().length).toBeLessThanOrEqual(1);
+    obs.disconnect();
   });
 });

@@ -22,6 +22,16 @@ describe('golden zone', () => {
     expect(high.max - high.min).toBeCloseTo(width, 4);
   });
 
+  it('rollZone keeps its width and stays inside 0..1 even with a wide zone and big jitter', () => {
+    const T = { ...TUNING, goldenZoneMin: 0.5, goldenZoneMax: 0.95, zoneJitter: 0.1 };
+    for (const r of [0, 0.25, 0.5, 0.75, 0.999999]) {
+      const z = rollZone(() => r, T);
+      expect(z.max - z.min).toBeCloseTo(0.45, 9);
+      expect(z.min).toBeGreaterThanOrEqual(0);
+      expect(z.max).toBeLessThanOrEqual(1 + 1e-12);
+    }
+  });
+
   it('classifies the pull, zone edges count as golden', () => {
     const z = { min: 0.7, max: 0.9 };
     expect(classifyPull(0.69, z)).toBe('below');

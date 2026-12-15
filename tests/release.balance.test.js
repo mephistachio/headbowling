@@ -49,10 +49,11 @@ describe('spin', () => {
     expect(r).toBeGreaterThan(c);
   });
 
-  it('full spin moves the Peasant at least half a metre sideways by the first pin (track 1)', () => {
-    const c = run({ levelIdx: 0, headId: 'peasant', lift: 0.5, spin: 0 }).xAtPins;
-    expect(Math.abs(run({ levelIdx: 0, headId: 'peasant', lift: 0.5, spin: 1 }).xAtPins - c)).toBeGreaterThan(0.5);
-    expect(Math.abs(run({ levelIdx: 0, headId: 'peasant', lift: 0.5, spin: -1 }).xAtPins - c)).toBeGreaterThan(0.5);
+  // D-006 / D-007: at full spin the hook must be impossible to miss, by the first pin row on track 1
+  it.each(HEADS.map(h => [headName(h), h.id, h.id === 'peasant' ? 1.0 : 0.4]))('full spin moves %s sideways by at least %s m by the first pin row on both sides (track 1)', (_n, headId, minShift) => {
+    const c = run({ levelIdx: 0, headId, lift: 0.5, spin: 0 }).xAtPins;
+    expect(Math.abs(run({ levelIdx: 0, headId, lift: 0.5, spin: 1 }).xAtPins - c)).toBeGreaterThanOrEqual(minShift);
+    expect(Math.abs(run({ levelIdx: 0, headId, lift: 0.5, spin: -1 }).xAtPins - c)).toBeGreaterThanOrEqual(minShift);
   });
 
   it('a hooked throw knocks down a different set of pins than a straight one (Peasant, track 1)', () => {
@@ -65,5 +66,10 @@ describe('spin', () => {
     const a = simulateRun({ levelIdx: 1, headId: 'peasant', lift: 0.5, spin: 0, maxTime: 90 });
     const b = simulateRun({ levelIdx: 1, headId: 'peasant', lift: 0.5, spin: 1, maxTime: 90 });
     expect(b.time).toBeCloseTo(a.time, 6);
+    // the hook acts on the lane, so xAtPins may differ; the lane-entry state must not
+    expect(a.laneEntry).not.toBeNull();
+    expect(b.laneEntry.x).toBeCloseTo(a.laneEntry.x, 6);
+    expect(b.laneEntry.vx).toBeCloseTo(a.laneEntry.vx, 6);
+    expect(b.laneEntry.vz).toBeCloseTo(a.laneEntry.vz, 6);
   });
 });

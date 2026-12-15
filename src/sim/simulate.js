@@ -31,7 +31,7 @@ export function autopilot({ pos, vel, pts, idx, fwd, phase, laneStart, laneAim =
  * Runs one attempt without rendering, using the same rules as the game.
  * lift is the raw pull at release; zone, strainT and snapped go through the same release rules as the game.
  * spin -1..1 hooks the head on the lane. laneAim shifts where the bot aims on the lane.
- * Returns { outcome: 'reached'|'fell'|'stopped'|'timeout', release, time, knocked, pinsDown, xAtPins, idx, noseDropped }.
+ * Returns { outcome: 'reached'|'fell'|'stopped'|'timeout', release, time, knocked, pinsDown, xAtPins, laneEntry, idx, noseDropped }.
  */
 export function simulateRun({
   levelIdx, headId, lift,
@@ -55,12 +55,12 @@ export function simulateRun({
   const fwd = new THREE.Vector3(0, 0, -1);
   const lanes = new THREE.Vector3(0, 0, -1);
   const firstPinZ = laneStart.z - 6;
-  let t = 0, idx = 0, stopT = 0, rollT = 0, bowlT = 0, reachedAt = 0, xAtPins = null;
+  let t = 0, idx = 0, stopT = 0, rollT = 0, bowlT = 0, reachedAt = 0, xAtPins = null, laneEntry = null;
   let phase = 'roll', noseOff = !H.prosthetic, nosePending = false, noseDropped = false;
   if (H.prosthetic) watchHardImpacts(head, () => { if (!noseOff && rollT >= TUNING.noseMinTime) nosePending = true; });
 
   const done = (outcome, extra = {}) => ({
-    outcome, release: release.kind, time: t, knocked: 0, pinsDown: [], xAtPins, idx, noseDropped, ...extra
+    outcome, release: release.kind, time: t, knocked: 0, pinsDown: [], xAtPins, idx, noseDropped, laneEntry, ...extra
   });
 
   while (t < maxTime) {
@@ -70,7 +70,7 @@ export function simulateRun({
     const laneMul = phase === 'bowl' ? TUNING.laneSteerMul : 1;
     applySteering(head, fwd, s, f, headParam(H, noseOff, 'steer') * laneMul);
     if (phase === 'roll') applyAssist(head, trackDir(pts, idx), release.launchLift, H, noseOff, release.speedMul);
-    else applyHook(head, spin, laneStart);
+    else applyHook(head, spin, laneStart, H.hook);
     world.step(dt);
 
     if (phase === 'roll') {
@@ -81,7 +81,10 @@ export function simulateRun({
         detachProsthetic(head); noseOff = true; noseDropped = true;
       }
       if (r.outcome === 'fell' || r.outcome === 'stopped') return done(r.outcome);
-      if (r.outcome === 'lane') { phase = 'bowl'; reachedAt = t; }
+      if (r.outcome === 'lane') {
+        phase = 'bowl'; reachedAt = t;
+        laneEntry = { x: head.position.x, vx: head.velocity.x, vz: head.velocity.z };
+      }
     } else {
       bowlT += dt;
       if (xAtPins === null && head.position.z <= firstPinZ) xAtPins = head.position.x - laneStart.x;

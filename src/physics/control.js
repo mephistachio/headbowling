@@ -46,9 +46,10 @@ export function applyAssist(body, tf, dropLift, H, noseOff, speedMul = 1) {
 /**
  * Hook on the bowling lane: a sideways force from the spin set at release.
  * The lane runs along -z, so +x is the player's right. Acts only on the first hookZone metres of the lane.
+ * hookMul is the head's `hook` multiplier from config/heads.js.
  */
-export function applyHook(body, spin, laneStart) {
+export function applyHook(body, spin, laneStart, hookMul = 1) {
   if (!spin) return;
   if (body.position.z < laneStart.z - TUNING.hookZone) return;
-  body.applyForce(new CANNON.Vec3(spin * TUNING.hookForce, 0, 0), body.position);
+  body.applyForce(new CANNON.Vec3(spin * TUNING.hookForce * hookMul, 0, 0), body.position);
 }

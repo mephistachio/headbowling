@@ -41,6 +41,13 @@ export function createDom(doc) {
         el.style.setProperty('--amount', Math.abs(v).toFixed(2));
       }
     },
+    /** One-time coach hint on the rope screen. Pass null to hide it. */
+    coach(text) {
+      const el = $('coach');
+      if (!el) return;
+      if (text) el.textContent = text;
+      el.classList.toggle('hidden', !text);
+    },
     progress(pct) { const fill = $('progress')?.firstElementChild; if (fill) fill.style.width = pct.toFixed(1) + '%'; },
     level(text) { const el = $('level'); if (el) el.textContent = text; },
     hint(text) { const el = $('hint'); if (el) el.textContent = text; },

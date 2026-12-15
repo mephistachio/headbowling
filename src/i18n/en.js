@@ -17,6 +17,8 @@ export default {
   'hud.levelHead': '{level}, head {n} of {total}',
   'hint.aimTouch': 'Drag down to pull the rope and let go in the gold zone. Drag sideways for spin.',
   'hint.aimDesktop': 'Hold Space and let go in the gold zone. Hold ← or → as you let go for spin.',
+  'coach.spinTouch': 'Drag down to pull. Swipe sideways while pulling to curve the head.',
+  'coach.spinDesktop': 'Hold Space to pull. Hold ← or → as you let go to curve the head.',
   'hint.strain': 'The rope is straining! Let go!',
   'hint.rollGyro': 'Tilt your phone to steer',
   'hint.rollTouch': 'Hold your finger on the left or right',

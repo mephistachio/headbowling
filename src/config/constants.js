@@ -38,7 +38,12 @@ export const TUNING = Object.freeze({
   // spin (GDD → "Spin")
   spinScreenFraction: 0.25,          // horizontal drag, as a fraction of screen width, for full spin
   spinDeadzone: 0.2,                 // ignore small drift on a normal vertical drag
-  hookForce: 9,                      // newtons of sideways force on the lane at full spin
+  hookForce: 13,                     // newtons of sideways force on the lane at full spin
   hookZone: 9,                       // metres from the start of the lane where the hook acts
-  laneSteerMul: 0.35                 // steering strength on the lane, so the hook matters
+  laneSteerMul: 0.35,                // steering strength on the lane, so the hook matters
+
+  // coaching and feedback for spin (D-007)
+  coachAttempts: 2,                  // the spin hint shows on the first N attempts a player ever starts
+  trailSeconds: 1.2, trailWidth: 0.35, trailOpacity: 0.85,   // hook trail behind the head on the lane
+  trailMinStep: 0.08, trailMaxPoints: 256                    // metres between trail points; ring buffer size
 });

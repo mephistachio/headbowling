@@ -10,8 +10,10 @@ export const DEFAULT_ZONE = Object.freeze({ min: TUNING.goldenZoneMin, max: TUNI
 
 /** Golden zone for one attempt, shifted a little so it stays a skill rather than muscle memory. */
 export function rollZone(rng = Math.random, T = TUNING) {
+  const width = T.goldenZoneMax - T.goldenZoneMin;
   const j = (rng() * 2 - 1) * T.zoneJitter;
-  return { min: clamp(T.goldenZoneMin + j, 0, 1), max: clamp(T.goldenZoneMax + j, 0, 1) };
+  const min = clamp(T.goldenZoneMin + j, 0, 1 - width);   // shift the zone as a pair so its width never changes
+  return { min, max: min + width };
 }
 
 /** 'below' | 'golden' | 'above' */

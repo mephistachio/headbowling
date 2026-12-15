@@ -34,10 +34,11 @@ Producer review (D-004) found the weakest moment is the guillotine: today "pull 
 
 ## Spin (release scope)
 - While dragging the rope down, the finger's **horizontal offset at release** sets spin from −1 to +1 (start: a quarter of the screen width is full spin). Small drift under 20% of full spin is ignored, so a slightly crooked vertical drag gives no spin. On desktop: hold ← or → while releasing Space.
-- Spin is stored with the head and has **no effect while rolling** (steering stays the player's), then acts as a **hook on the first 9 m of the bowling lane**: a constant sideways force that curves the head into the pins. Fast heads hook less, like a fast bowling ball: the Noseless Marquis barely curves.
+- Spin is stored with the head and has **no effect while rolling** (steering stays the player's), then acts as a **hook on the first 9 m of the bowling lane**: a constant sideways force that curves the head into the pins. Fast heads hook less, like a fast bowling ball, so the Noseless Marquis has a `hook` multiplier in `config/heads.js` that makes up for it.
 - Steering on the lane is reduced (start: 35% of normal) so the hook matters. `TUNING`: `spinScreenFraction`, `hookForce`, `laneSteerMul`.
+- A brass **trail** follows the head on the lane (bowl phase only), so the curve of a hook is visible from behind. A one-time **coach hint** on the rope screen explains the sideways swipe on the first two attempts a player ever starts (`TUNING.coachAttempts`, counter saved under `headbowl-coach-spin`).
 - A thin curved arrow on the rope screen previews the spin direction.
-- Design promise: the hook visibly curves the head (at full spin the Peasant crosses the first pin row more than 0.5 m to the side on track 1), it changes which pins fall, and it never changes the run before the lane (checked by balance tests). Whether players strike more often with a hook is a playtest question, not a simulation one.
+- Design promise: the hook visibly curves the head (on track 1, at full spin, the Peasant crosses the first pin row at least 1.0 m to the side of a straight throw and every head at least 0.4 m), it changes which pins fall, and it never changes the run before the lane (checked by balance tests). Whether players strike more often with a hook is a playtest question, not a simulation one.
 
 ## Juice (release scope)
 Cheap feedback that turns a physics demo into a game:

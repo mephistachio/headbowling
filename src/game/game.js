@@ -11,6 +11,7 @@ import { readSteering, applySteering, applyAssist, applyHook, headParam } from '
 import { rollStep, progressPct } from '../physics/rules.js';
 import { evaluateAttempt } from './scoring.js';
 import { loadUnlocked, saveUnlocked } from './progress.js';
+import { loadCoachCount, saveCoachCount, shouldCoach } from './coach.js';
 import { createState, resetRound } from './state.js';
 import { rollZone, classifyPull, stepStrain, strainLevel, releaseOutcome, spinFromDrag, spinFromKeys } from './release.js';
 import { createStage } from '../render/stage.js';
@@ -21,6 +22,7 @@ import { makePinMesh } from '../render/pinMesh.js';
 import { buildGuillotine, setBlade, setRopeStrain, setRopeSnapped, setGlint } from '../render/guillotine.js';
 import { buildLevelMeshes } from '../render/levelMeshes.js';
 import { createConfetti } from '../render/confetti.js';
+import { createTrail, TRAIL_LIFT } from '../render/trail.js';
 import { createDom } from '../ui/dom.js';
 import * as screens from '../ui/screens.js';
 import { t, levelName } from '../i18n/index.js';
@@ -43,6 +45,7 @@ export function createGame({
   const rig = createCameraRig(camera, rng);
   const dom = createDom(doc);
   const fx = createConfetti(scene, rng);
+  const trail = createTrail(scene);
   const { S, input } = createState();
 
   const G = {
@@ -50,9 +53,21 @@ export function createGame({
     level: null, levelIdx: 0, pts: [], laneStart: null,
     pins: [], gil: null, headBody: null, noseObj: null,
     headVis: makeHeadMesh(HEADS[0]),
-    unlocked: loadUnlocked(storage)
+    unlocked: loadUnlocked(storage),
+    coachCount: loadCoachCount(storage),     // attempts started so far, ever; kept in memory too if storage is unavailable
+    lastHint: null, lastMeter: null, lastSpin: null   // last values written to the DOM, to skip identical writes
   };
   scene.add(G.headVis.group);
+
+  /* ---------- DOM writes: skip when nothing changed ---------- */
+
+  function setHint(text) { if (text !== G.lastHint) { G.lastHint = text; dom.hint(text); } }
+  function setMeter(kind, strain) {
+    const key = kind + '|' + strain.toFixed(2);
+    if (key !== G.lastMeter) { G.lastMeter = key; dom.meter(kind, strain); }
+  }
+  function setSpin(v) { if (v !== G.lastSpin) { G.lastSpin = v; dom.spin(v); } }
+  function resetDomCache() { G.lastHint = G.lastMeter = G.lastSpin = null; }
 
   /* ---------- level ---------- */
 
@@ -161,18 +176,24 @@ export function createGame({
     setRopeStrain(G.gil, 0, 0);
     setGlint(G.gil, 0);
     dom.zone(S.zone);
-    dom.meter('below', 0);
-    dom.spin(0);
+    resetDomCache();
+    setMeter('below', 0);
+    setSpin(0);
     dom.progress(0);
     dom.level(t('hud.levelHead', { level: levelName(G.level), n: S.used, total: HEADS.length }));
     dom.hide();
     dom.hud(true); dom.power(true);
     S.phase = 'aim';
-    dom.hint(t(isTouch ? 'hint.aimTouch' : 'hint.aimDesktop'));
+    setHint(t(isTouch ? 'hint.aimTouch' : 'hint.aimDesktop'));
+    trail.reset();
+    dom.coach(shouldCoach(G.coachCount) ? t(isTouch ? 'coach.spinTouch' : 'coach.spinDesktop') : null);
+    G.coachCount++;
+    saveCoachCount(storage, G.coachCount);
   }
 
   function endAttempt({ reason = null } = {}) {
     S.phase = 'between';
+    trail.reset();
     const knockedNow = clearKnocked();
     const r = evaluateAttempt({
       standing: G.pins.length, knockedNow, headsLeft: S.headsLeft.length, used: S.used,
@@ -209,6 +230,9 @@ export function createGame({
 
   /* ---------- guillotine ---------- */
 
+  /** The coach hint goes away on the first input on the rope screen, not only on release. */
+  function dismissCoach() { dom.coach(null); }
+
   /** Lets go of the rope. snapped: the rope gave way on its own (GDD → "Rope tension"). */
   function release(snapped = false) {
     if (S.phase !== 'aim') return;
@@ -226,10 +250,11 @@ export function createGame({
     S.launchWobble = out.wobble;
     S.dropSpin = S.spin;
     setRopeStrain(G.gil, 0, 0);
-    dom.meter('below', 0);
+    dismissCoach();
+    setMeter('below', 0);
     if (out.kind === 'golden') { S.glint = 1; dom.toast(t('toast.cleanDrop')); }
     if (out.kind === 'snap') { S.ropeSnapped = true; setRopeSnapped(G.gil, true); rig.setShake(0.3); dom.toast(t('toast.ropeSnapped')); }
-    dom.hint('…');
+    setHint('…');
   }
 
   function updateBlade(dt) {
@@ -243,11 +268,11 @@ export function createGame({
       S.strainT = st.strainT;
       const kind = classifyPull(S.lift, S.zone);
       const strain = strainLevel(S.strainT);
-      dom.meter(kind, strain);
-      dom.spin(S.spin);
+      setMeter(kind, strain);
+      setSpin(S.spin);
       setRopeStrain(G.gil, kind === 'above' ? strain : 0, S.t);
-      if (kind === 'above' && strain > 0) dom.hint(t('hint.strain'));
-      else dom.hint(t(isTouch ? 'hint.aimTouch' : 'hint.aimDesktop'));
+      if (kind === 'above' && strain > 0) setHint(t('hint.strain'));
+      else setHint(t(isTouch ? 'hint.aimTouch' : 'hint.aimDesktop'));
       if (st.snapped) release(true);
     }
     if (S.bladeFalling) {
@@ -264,7 +289,7 @@ export function createGame({
     S.cut = true;
     G.headBody = createHeadBody(G.world, G.mats.head, S.head);
     launchHead(G.headBody, S.dropLift, { speedMul: S.launchMul, wobble: S.launchWobble });
-    dom.spin(0);
+    setSpin(0);
     fx.burst({ x: HEAD_START.x, y: HEAD_START.y + 0.2, z: HEAD_START.z + 0.4 }, 45);
     rig.setShake(0.35);
     S.phase = 'roll';
@@ -276,7 +301,7 @@ export function createGame({
       watchHardImpacts(G.headBody, () => { if (!S.noseOff && S.rollT >= TUNING.noseMinTime) S.nosePending = true; });
     }
     gyro.calibrate();
-    dom.hint(t(gyro.state.on ? 'hint.rollGyro' : isTouch ? 'hint.rollTouch' : 'hint.rollDesktop'));
+    setHint(t(gyro.state.on ? 'hint.rollGyro' : isTouch ? 'hint.rollTouch' : 'hint.rollDesktop'));
   }
 
   function dropNose() {
@@ -316,15 +341,16 @@ export function createGame({
 
     if (res.outcome === 'fell') endAttempt({ reason: t('reason.fell') });
     else if (res.outcome === 'stopped') endAttempt({ reason: t('reason.stopped') });
-    else if (res.outcome === 'lane') { S.phase = 'bowl'; S.bowlT = 0; }
+    else if (res.outcome === 'lane') { S.phase = 'bowl'; S.bowlT = 0; trail.reset(); }
   }
 
   function updateBowl(dt) {
     steer(TUNING.laneSteerMul);              // weaker steering on the lane so the hook matters
-    applyHook(G.headBody, S.dropSpin, G.laneStart);
+    applyHook(G.headBody, S.dropSpin, G.laneStart, S.head.hook);
     S.bowlT += dt;
+    trail.update(dt, G.headBody.position, G.laneStart.y + TRAIL_LIFT);
     const n = G.pins.filter(p => isKnocked(p.body, p.baseY)).length;
-    dom.hint(t('hint.knocked', { n: PIN_COUNT - G.pins.length + n, total: PIN_COUNT }));
+    setHint(t('hint.knocked', { n: PIN_COUNT - G.pins.length + n, total: PIN_COUNT }));
     dom.progress(100);
     if (S.bowlT > TUNING.bowlTime || (n === G.pins.length && S.bowlT > TUNING.bowlEarly)) endAttempt();
   }
@@ -357,7 +383,7 @@ export function createGame({
   /* ---------- input ---------- */
 
   function pointerDown(x, y) {
-    if (S.phase === 'aim') { S.dragging = true; S.dragStartX = x; S.dragStartY = y; S.dragBase = S.lift; }
+    if (S.phase === 'aim') { dismissCoach(); S.dragging = true; S.dragStartX = x; S.dragStartY = y; S.dragBase = S.lift; }
     else if (S.phase === 'roll' || S.phase === 'bowl') { input.touch = true; input.touchX = x; }
   }
   function pointerMove(x, y) {
@@ -372,7 +398,7 @@ export function createGame({
     input.touch = false;
   }
   function setKey(name, down) { input[name] = down; }
-  function spaceDown() { if (S.phase === 'aim') input.space = true; }
+  function spaceDown() { if (S.phase === 'aim') { dismissCoach(); input.space = true; } }
   function spaceUp() { if (input.space) { input.space = false; release(); } }
 
   function init() {
@@ -384,6 +410,6 @@ export function createGame({
     scene, camera, fit: stage.fit, init, tick,
     pointerDown, pointerMove, pointerUp, setKey, spaceDown, spaceUp,
     startLevel, beginAttempt, release, showMenu,
-    state: S, internals: Object.assign(G, { rigFwd: rig.fwd })
+    state: S, internals: Object.assign(G, { rigFwd: rig.fwd, trail })
   };
 }

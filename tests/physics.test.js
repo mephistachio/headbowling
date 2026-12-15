@@ -126,6 +126,13 @@ describe('hook', () => {
     }
   });
 
+  it('scales the hook by the head multiplier, and every head defines one', () => {
+    const { b } = at(-102);
+    applyHook(b, 1, laneStart, 2);
+    expect(b.force.x).toBeCloseTo(TUNING.hookForce * 2, 6);
+    HEADS.forEach(h => expect(h.hook).toBeGreaterThan(0));
+  });
+
   it('does nothing without spin or past the hook zone', () => {
     const a = at(-102); applyHook(a.b, 0, laneStart); expect(a.b.force.x).toBe(0);
     const c = at(laneStart.z - TUNING.hookZone - 0.1); applyHook(c.b, 1, laneStart); expect(c.b.force.x).toBe(0);
