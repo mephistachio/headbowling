@@ -36,7 +36,7 @@ Producer review (D-004) found the weakest moment is the guillotine: today "pull 
 - While dragging the rope down, the finger's **horizontal offset at release** sets spin from −1 to +1 (start: a quarter of the screen width is full spin). Small drift under 20% of full spin is ignored, so a slightly crooked vertical drag gives no spin. On desktop: hold ← or → while releasing Space.
 - Spin is stored with the head and has **no effect while rolling** (steering stays the player's), then acts as a **hook on the first 9 m of the bowling lane**: a constant sideways force that curves the head into the pins. Fast heads hook less, like a fast bowling ball, so the Noseless Marquis has a `hook` multiplier in `config/heads.js` that makes up for it.
 - Steering on the lane is reduced (start: 35% of normal) so the hook matters. `TUNING`: `spinScreenFraction`, `hookForce`, `laneSteerMul`.
-- A brass **trail** follows the head on the lane (bowl phase only), so the curve of a hook is visible from behind. A one-time **coach hint** on the rope screen explains the sideways swipe on the first two attempts a player ever starts (`TUNING.coachAttempts`, counter saved under `headbowl-coach-spin`).
+- A **trail** (cream core with a red edge, so it reads on the brass lane) follows the head on the lane (bowl phase only), so the curve of a hook is visible from behind. A one-time **coach hint** on the rope screen explains the sideways swipe on the first two attempts a player ever starts (`TUNING.coachAttempts`, counter saved under `headbowl-coach-spin`).
 - A thin curved arrow on the rope screen previews the spin direction.
 - Design promise: the hook visibly curves the head (on track 1, at full spin, the Peasant crosses the first pin row at least 1.0 m to the side of a straight throw and every head at least 0.4 m), it changes which pins fall, and it never changes the run before the lane (checked by balance tests). Whether players strike more often with a hook is a playtest question, not a simulation one.
 
@@ -88,6 +88,13 @@ Each introduces one idea.
 8. Barrels: a moving obstacle rolling towards you.
 9. Cathedral Steps: a series of drops.
 10. Finale: everything together.
+
+### Lane edges (D-008)
+Each track declares how its bowling lane ends at the sides, in level data: `laneEdge: 'gutter' | 'open'`. Tracks 1 and 2 are gutters, track 3 (Moat Bridge) is open. Harder tracks choose per design.
+- **Gutter**: a channel on each side of the lane, with an outer wall. A head that drops in usually rolls past the pins; its nose and ears can bounce it back onto the lane (possible but uncommon for the Peasant, rare for round heads). Toasts "Gutter!" and "Back on the lane!". The channel is shallow on purpose (`TUNING.gutterDepth`), and the playing surface is narrower than on an open lane (`laneWidthGutter` vs `laneWidthOpen`).
+- **Open**: no rails. A head that rolls off the side falls, which ends that head's run; pins already knocked still count. Each open track has its own toast, `laneEdge.fell.<level id>` ("Into the moat!" on track 3), with "Lost!" as the fallback.
+- **Camera**: when the head leaves the lane surface (into a gutter, off the side, or off the far end past the pins) the camera stops following it and frames the pins. The attempt ends as usual once the pins settle (`TUNING.fellSettleTime` after a fall).
+- Tests: on gutter tracks no head, spin or pull may produce a fall; on the open track a hands-off full-spin run can fall and still returns a clean result. Bounce-out counts are printed by `npm run balance` for the playtest.
 
 ## Balance targets
 See `.claude/agents/level-designer.md` → "Balance targets".

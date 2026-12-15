@@ -60,6 +60,7 @@ Physics and rendering are deliberately separate: `physics/` and `game/scoring.js
 ## Tests
 - **scoring, progress, track, physics, i18n:** unit tests of pure logic; the i18n test also fails on missing keys and on Cyrillic in `src/`.
 - **balance:** game-design promises verified by physics with a bot player, e.g. "a careful throw reaches the pins with every head", "Marie Antoinette stays on track even at full blade height", "the marquis is faster than the wig", "no track takes longer than 35 seconds". If tuning breaks the design, the tests say so.
+- **lane edges:** gutter and open lane rules, layout, camera framing, and the bot on the real tracks (no falls on gutter tracks; a hands-off run can fall on the open one).
 - **game smoke:** the whole game in jsdom: menu → head picker → rope → rolling → result, including the prosthetic falling off.
 - **assets:** the CC0 license guard.
 
