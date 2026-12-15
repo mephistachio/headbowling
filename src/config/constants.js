@@ -44,6 +44,19 @@ export const TUNING = Object.freeze({
 
   // coaching and feedback for spin (D-007)
   coachAttempts: 2,                  // the spin hint shows on the first N attempts a player ever starts
-  trailSeconds: 1.2, trailWidth: 0.35, trailOpacity: 0.85,   // hook trail behind the head on the lane
-  trailMinStep: 0.08, trailMaxPoints: 256                    // metres between trail points; ring buffer size
+  trailSeconds: 1.2, trailOpacity: 0.85,                     // hook trail behind the head on the lane
+  trailWidth: 0.3, trailEdgeWidth: 0.62,                     // metres: the cream core, and the whole ribbon with its red edge
+  trailCoreColor: 0xf3e9d6, trailEdgeColor: 0xc0342b,        // GDD palette: cream, red
+  trailMinStep: 0.08, trailMaxPoints: 256,                   // metres between trail points; ring buffer size
+
+  // lane edges (D-008); each track picks 'gutter' or 'open' in config/levels.js
+  laneLength: 14,                    // metres of lane after the track
+  laneWidthOpen: 5, laneWidthGutter: 3.6,   // width of the playing surface, metres
+  gutterWidth: 1.1, gutterDepth: 0.15,      // channel on each side: wide enough for a head, shallow enough that a hopping head can pop back out
+  gutterFloorThick: 0.3, gutterWallThick: 0.3, gutterWallHeight: 0.6,   // the outer wall rises above the lane surface
+  gutterWallBounce: 0.6, gutterWallFriction: 0.2,   // outer wall: head restitution and friction (the lane has 0.08 and 0.35)
+  gutterInFrac: 0.5, gutterOutFrac: 0.25,   // head centre below this share of gutterDepth (in) or above this share (out): hysteresis
+  laneFallDepth: 1.2,                // head centre this far below the lane surface: it fell off
+  fellSettleTime: 1.5,               // seconds the attempt runs on after the head is lost, so the pins can settle
+  pinCamBack: 7.5, pinCamUp: 3.8     // camera behind the first pin row once the head is lost, metres
 });

@@ -3,12 +3,12 @@ import { LEVELS } from '../config/levels.js';
 import { HEADS } from '../config/heads.js';
 import { Y0, BLADE_LOW, BLADE_HIGH, HEAD_START, PIN_COUNT, TUNING } from '../config/constants.js';
 import { clamp, lerp } from '../core/math.js';
-import { createPhysics, addStaticBox } from '../physics/world.js';
-import { generateTrackPoints, trackLayout, trackDir } from '../physics/track.js';
+import { createPhysics, addLayoutBoxes } from '../physics/world.js';
+import { generateTrackPoints, trackLayout, trackDir, laneHalfWidth } from '../physics/track.js';
 import { pinLayout, createPinBody, isKnocked } from '../physics/pins.js';
 import { createHeadBody, launchHead, detachProsthetic, createLooseNose, watchHardImpacts } from '../physics/head.js';
 import { readSteering, applySteering, applyAssist, applyHook, headParam } from '../physics/control.js';
-import { rollStep, progressPct } from '../physics/rules.js';
+import { rollStep, progressPct, createLaneEdgeState, laneEdgeStep, bowlEnded } from '../physics/rules.js';
 import { evaluateAttempt } from './scoring.js';
 import { loadUnlocked, saveUnlocked } from './progress.js';
 import { loadCoachCount, saveCoachCount, shouldCoach } from './coach.js';
@@ -25,7 +25,7 @@ import { createConfetti } from '../render/confetti.js';
 import { createTrail, TRAIL_LIFT } from '../render/trail.js';
 import { createDom } from '../ui/dom.js';
 import * as screens from '../ui/screens.js';
-import { t, levelName } from '../i18n/index.js';
+import { t, hasKey, levelName } from '../i18n/index.js';
 
 
 /**
@@ -55,13 +55,21 @@ export function createGame({
     headVis: makeHeadMesh(HEADS[0]),
     unlocked: loadUnlocked(storage),
     coachCount: loadCoachCount(storage),     // attempts started so far, ever; kept in memory too if storage is unavailable
-    lastHint: null, lastMeter: null, lastSpin: null   // last values written to the DOM, to skip identical writes
+    lastHint: null, lastMeter: null, lastSpin: null,  // last values written to the DOM, to skip identical writes
+    wantHint: null, coachVisible: false,              // the hint the game wants now, and whether the coach chip is up (it hides the HUD hint)
+    laneEdge: createLaneEdgeState(), headLost: false, // lane edge events (D-008); once the head is lost the camera frames the pins
+    pinFocus: null
   };
   scene.add(G.headVis.group);
 
   /* ---------- DOM writes: skip when nothing changed ---------- */
 
-  function setHint(text) { if (text !== G.lastHint) { G.lastHint = text; dom.hint(text); } }
+  /** While the coach chip is up the HUD hint stays as it was (it would repeat the coach); the wanted text is kept and replayed on dismiss. */
+  function setHint(text) {
+    G.wantHint = text;
+    if (G.coachVisible) return;
+    if (text !== G.lastHint) { G.lastHint = text; dom.hint(text); }
+  }
   function setMeter(kind, strain) {
     const key = kind + '|' + strain.toFixed(2);
     if (key !== G.lastMeter) { G.lastMeter = key; dom.meter(kind, strain); }
@@ -94,10 +102,15 @@ export function createGame({
     G.pts = generateTrackPoints(G.level);
     const layout = trackLayout(G.level, G.pts);
     G.laneStart = layout.laneStart;
-    layout.boxes.forEach(b => addStaticBox(G.world, G.mats.track, b));
+    addLayoutBoxes(G.world, G.mats, layout.boxes);
     buildLevelMeshes(G.levelGroup, { boxes: layout.boxes, level: G.level, laneStart: G.laneStart });
 
-    G.pins = pinLayout(G.laneStart).map(pos => {
+    const layoutPins = pinLayout(G.laneStart);
+    G.pinFocus = {
+      x: layoutPins.reduce((a, p) => a + p.x, 0) / layoutPins.length, y: G.laneStart.y + 0.5,
+      z: layoutPins.reduce((a, p) => a + p.z, 0) / layoutPins.length
+    };
+    G.pins = layoutPins.map(pos => {
       const body = createPinBody(G.world, G.mats.pin, pos);
       const mesh = makePinMesh();
       G.levelGroup.add(mesh);
@@ -166,6 +179,8 @@ export function createGame({
     if (G.headBody) { G.world.removeBody(G.headBody); G.headBody = null; }
     if (G.noseObj) { G.world.removeBody(G.noseObj.body); G.levelGroup.remove(G.noseObj.mesh); G.noseObj = null; }
     S.noseOff = false;
+    G.laneEdge = createLaneEdgeState();
+    G.headLost = false;
     setHeadVisual(S.head);
     resetRound(S);
     rig.reset();
@@ -184,11 +199,12 @@ export function createGame({
     dom.hide();
     dom.hud(true); dom.power(true);
     S.phase = 'aim';
-    setHint(t(isTouch ? 'hint.aimTouch' : 'hint.aimDesktop'));
-    trail.reset();
-    dom.coach(shouldCoach(G.coachCount) ? t(isTouch ? 'coach.spinTouch' : 'coach.spinDesktop') : null);
+    G.coachVisible = shouldCoach(G.coachCount);
+    dom.coach(G.coachVisible ? t(isTouch ? 'coach.spinTouch' : 'coach.spinDesktop') : null);
     G.coachCount++;
     saveCoachCount(storage, G.coachCount);
+    setHint(t(isTouch ? 'hint.aimTouch' : 'hint.aimDesktop'));
+    trail.reset();
   }
 
   function endAttempt({ reason = null } = {}) {
@@ -231,7 +247,12 @@ export function createGame({
   /* ---------- guillotine ---------- */
 
   /** The coach hint goes away on the first input on the rope screen, not only on release. */
-  function dismissCoach() { dom.coach(null); }
+  function dismissCoach() {
+    dom.coach(null);
+    if (!G.coachVisible) return;
+    G.coachVisible = false;
+    if (G.wantHint !== null) setHint(G.wantHint);       // the hint resumes with whatever the game wants to show now
+  }
 
   /** Lets go of the rope. snapped: the rope gave way on its own (GDD → "Rope tension"). */
   function release(snapped = false) {
@@ -349,10 +370,22 @@ export function createGame({
     applyHook(G.headBody, S.dropSpin, G.laneStart, S.head.hook);
     S.bowlT += dt;
     trail.update(dt, G.headBody.position, G.laneStart.y + TRAIL_LIFT);
+    for (const e of laneEdgeStep(G.laneEdge, { pos: G.headBody.position, laneStart: G.laneStart, half: laneHalfWidth(G.level), edge: G.level.laneEdge, time: S.bowlT })) onLaneEvent(e);
     const n = G.pins.filter(p => isKnocked(p.body, p.baseY)).length;
     setHint(t('hint.knocked', { n: PIN_COUNT - G.pins.length + n, total: PIN_COUNT }));
     dom.progress(100);
-    if (S.bowlT > TUNING.bowlTime || (n === G.pins.length && S.bowlT > TUNING.bowlEarly)) endAttempt();
+    if (bowlEnded({ bowlT: S.bowlT, allDown: n === G.pins.length, lostAt: G.laneEdge.lostAt })) endAttempt();
+  }
+
+  /** Toasts for lane edge events. Once the head leaves the lane surface the camera stops following it and frames the pins. */
+  function onLaneEvent(e) {
+    if (e.type === 'gutterIn') dom.toast(t('toast.gutter'));
+    else if (e.type === 'gutterOut') dom.toast(t('toast.backOnLane'));
+    else if (e.type === 'fell') {
+      const key = `laneEdge.fell.${G.level.id}`;
+      dom.toast(t(hasKey(key) ? key : 'laneEdge.fell.default'));
+    }
+    if (e.type !== 'gutterOut') G.headLost = true;
   }
 
   /* ---------- frame ---------- */
@@ -376,8 +409,8 @@ export function createGame({
     syncPins();
     if (G.noseObj) { G.noseObj.mesh.position.copy(G.noseObj.body.position); G.noseObj.mesh.quaternion.copy(G.noseObj.body.quaternion); }
     fx.update(dt);
-    rig.update(dt, { headBody: G.headBody, phase: S.phase, pts: G.pts, idx: S.idx, t: S.t });
-    stage.follow(G.headBody ? G.headBody.position : HEAD_START);
+    rig.update(dt, { headBody: G.headBody, phase: S.phase, pts: G.pts, idx: S.idx, t: S.t, focus: G.headLost ? G.pinFocus : null });
+    stage.follow(G.headLost ? G.pinFocus : G.headBody ? G.headBody.position : HEAD_START);
   }
 
   /* ---------- input ---------- */

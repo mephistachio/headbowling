@@ -31,6 +31,12 @@ export default {
   'toast.cleanDrop': 'Clean drop!',
   'toast.ropeSnapped': 'The rope snapped!',
 
+  'toast.gutter': 'Gutter!',
+  'toast.backOnLane': 'Back on the lane!',
+  // one line per open track when the head falls off the lane: laneEdge.fell.<level id>; laneEdge.fell.default is the fallback
+  'laneEdge.fell.bridge': 'Into the moat!',
+  'laneEdge.fell.default': 'Lost!',
+
   'reason.fell': 'The head rolled off the track. Keep it closer to the centre on bends.',
   'reason.stopped': 'The head stopped. Raise the blade higher for more speed.',
 

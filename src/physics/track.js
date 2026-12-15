@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STEP, Y0 } from '../config/constants.js';
+import { STEP, Y0, TUNING } from '../config/constants.js';
 import { smoothstep } from '../core/math.js';
 
 /** Track centreline points. Start and end are smoothly straightened. */
@@ -12,6 +12,11 @@ export function generateTrackPoints(level) {
     pts.push(new THREE.Vector3(x, y, -i * STEP));
   }
   return pts;
+}
+
+/** Half the width of the lane's playing surface: gutter tracks have a narrower one (the channels take the rest). */
+export function laneHalfWidth(level, T = TUNING) {
+  return (level.laneEdge === 'gutter' ? T.laneWidthGutter : T.laneWidthOpen) / 2;
 }
 
 /** Every static block of a level: start pad, track segments, bowling lane. */
@@ -33,7 +38,18 @@ export function trackLayout(level, pts) {
   }
 
   const laneStart = pts[pts.length - 1].clone();
-  boxes.push({ kind: 'lane', size: [5, 0.6, 14], pos: new THREE.Vector3(laneStart.x, laneStart.y - 0.3, laneStart.z - 7), quat: null });
+  const L = TUNING.laneLength, half = laneHalfWidth(level);
+  const zMid = laneStart.z - L / 2;
+  if (level.laneEdge === 'gutter') {
+    // a channel on each side: floor, and an outer wall that rises above the lane surface. The lane block's own side is the inner wall.
+    const { gutterWidth: gw, gutterDepth: gd, gutterFloorThick: ft, gutterWallThick: wt, gutterWallHeight: wh } = TUNING;
+    for (const sgn of [-1, 1]) {
+      boxes.push({ kind: 'gutter', size: [gw, ft, L], pos: new THREE.Vector3(laneStart.x + sgn * (half + gw / 2), laneStart.y - gd - ft / 2, zMid), quat: null });
+      const wallH = gd + ft + wh;
+      boxes.push({ kind: 'gutterWall', size: [wt, wallH, L], pos: new THREE.Vector3(laneStart.x + sgn * (half + gw + wt / 2), laneStart.y + wh - wallH / 2, zMid), quat: null });
+    }
+  }
+  boxes.push({ kind: 'lane', size: [half * 2, 0.6, L], pos: new THREE.Vector3(laneStart.x, laneStart.y - 0.3, zMid), quat: null });
   return { boxes, laneStart };
 }
 

@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { trackDir } from '../physics/track.js';
+import { TUNING } from '../config/constants.js';
 
 export const AIM_POS = new THREE.Vector3(3.9, 2.9, 5.4);
 export const AIM_LOOK = new THREE.Vector3(0, 2.2, 0.6);
 
-/** Camera: guillotine view, then chase cam. fwd is also used for steering. */
+/**
+ * Camera: guillotine view, then chase cam. fwd is also used for steering.
+ * update({ focus }): once the head is lost (fell off the lane, dropped into a gutter) the camera stops following it
+ * and frames the pins instead; focus is the middle of the pin triangle.
+ */
 export function createCameraRig(camera, rng = Math.random) {
   const look = AIM_LOOK.clone();
   const fwd = new THREE.Vector3(0, 0, -1);
@@ -19,9 +24,13 @@ export function createCameraRig(camera, rng = Math.random) {
     fwd.set(0, 0, -1);
   }
 
-  function update(dt, { headBody, phase, pts, idx, t }) {
+  function update(dt, { headBody, phase, pts, idx, t, focus = null }) {
     let pos, target;
-    if (!headBody) {
+    if (focus) {
+      fwd.lerp(new THREE.Vector3(0, 0, -1), 1 - Math.pow(0.03, dt)).normalize();
+      pos = new THREE.Vector3(focus.x, focus.y + TUNING.pinCamUp, focus.z + TUNING.pinCamBack);
+      target = new THREE.Vector3(focus.x, focus.y, focus.z);
+    } else if (!headBody) {
       pos = AIM_POS.clone();
       if (phase === 'menu') pos.x += Math.sin(t * 0.3) * 0.6;
       target = AIM_LOOK.clone();

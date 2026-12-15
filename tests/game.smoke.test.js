@@ -271,4 +271,91 @@ describe('game from menu to result', () => {
     expect(obs.takeRecords().length).toBeLessThanOrEqual(1);
     obs.disconnect();
   });
+
+  /* ---------- feel fixes (supervisor review 2026-12-15) ---------- */
+
+  it('while the coach is up the HUD hint is not written (and hidden); after dismissing it the hint resumes writing', () => {
+    const hint = document.getElementById('hint');
+    startFirstHead(game);                                       // attempt 1: the coach chip is up
+    expect(document.getElementById('coach').classList.contains('hidden')).toBe(false);
+    expect(hint.classList.contains('under-coach')).toBe(true);
+    const before = hint.textContent;
+    const obs = new MutationObserver(() => {});
+    obs.observe(hint, { childList: true, characterData: true, subtree: true });
+    obs.takeRecords();
+    for (let i = 0; i < 30; i++) game.tick(DT);                 // the rope screen asks for its hint every frame
+    expect(obs.takeRecords()).toHaveLength(0);
+    expect(hint.textContent).toBe(before);
+    game.pointerDown(200, 100);                                 // first touch dismisses the coach
+    expect(hint.classList.contains('under-coach')).toBe(false);
+    expect(hint.textContent).toBe('Hold Space and let go in the gold zone. Hold ← or → as you let go for spin.');
+    obs.takeRecords();
+    game.pointerMove(200, 100 + 450 * 0.95);                    // into the strain range: new text is written again
+    game.tick(DT * 10);
+    expect(hint.textContent).toContain('straining');
+    expect(obs.takeRecords().length).toBeGreaterThan(0);
+    obs.disconnect();
+  });
+
+  it('with no coach (attempt 3) the hint is written from the start', () => {
+    startFirstHead(game);
+    game.beginAttempt(1);
+    game.beginAttempt(2);
+    expect(document.getElementById('coach').classList.contains('hidden')).toBe(true);
+    expect(document.getElementById('hint').classList.contains('under-coach')).toBe(false);
+    expect(document.getElementById('hint').textContent).toContain('gold zone');
+  });
+
+  const toBowl = (g, track) => {
+    g.startLevel(track);
+    document.querySelector('#overlay [data-h="0"]').click();
+    throwHead(g, { lift: 0.3 });
+    expect(drive(g, 60, () => g.state.phase === 'bowl')).toBe(true);
+  };
+
+  it('gutter track: dropping into a channel says "Gutter!", the camera stops following and frames the pins; popping out says so', () => {
+    toBowl(game, 0);
+    const G = game.internals;
+    expect(G.headLost).toBe(false);
+    G.headBody.position.set(G.laneStart.x + 2.4, G.laneStart.y + 0.05, G.laneStart.z - 3);
+    G.headBody.velocity.set(0, 0, 0);
+    game.tick(DT);
+    expect(toast()).toBe('Gutter!');
+    expect(G.headLost).toBe(true);
+    G.headBody.position.set(G.laneStart.x + 1.0, G.laneStart.y + 0.5, G.laneStart.z - 3);
+    game.tick(DT);
+    expect(toast()).toBe('Back on the lane!');
+    expect(G.headLost).toBe(true);                              // the camera stays on the pins
+    drive(game, 4, () => false);
+    expect(game.camera.position.z).toBeCloseTo(G.pinFocus.z + TUNING.pinCamBack, 0);
+    expect(drive(game, 10, () => ['pick', 'result'].includes(game.state.phase))).toBe(true);
+  });
+
+  it('open track: falling off the lane says "Into the moat!", keeps the pins already knocked, frames the pins and ends the attempt', () => {
+    toBowl(game, 2);
+    const G = game.internals;
+    G.headBody.position.set(G.laneStart.x + 3.3, G.laneStart.y - 0.2, G.laneStart.z - 3);
+    G.headBody.velocity.set(2, -3, 0);
+    expect(drive(game, 3, () => G.laneEdge.lostAt !== null)).toBe(true);
+    expect(toast()).toBe('Into the moat!');
+    expect(G.headLost).toBe(true);
+    const lostAt = G.laneEdge.lostAt;
+    drive(game, TUNING.fellSettleTime - 0.5, () => false);
+    expect(game.state.phase).toBe('bowl');                      // the pins get time to settle
+    expect(drive(game, 5, () => ['pick', 'result'].includes(game.state.phase))).toBe(true);
+    expect(game.state.bowlT - lostAt).toBeLessThan(TUNING.fellSettleTime + 0.5);   // not the full bowl time
+    expect(G.headBody.position.y).toBeLessThan(G.laneStart.y - 3);                  // the head is far below...
+    expect(game.camera.position.y).toBeGreaterThan(G.laneStart.y);                  // ...and the camera did not go with it
+  });
+
+  it('a head that has been knocked into the world never leaves a stale lost flag for the next attempt', () => {
+    toBowl(game, 0);
+    game.internals.headBody.position.set(game.internals.laneStart.x + 2.4, game.internals.laneStart.y + 0.05, game.internals.laneStart.z - 3);
+    game.tick(DT);
+    expect(game.internals.headLost).toBe(true);
+    drive(game, 10, () => ['pick', 'result'].includes(game.state.phase));
+    if (game.state.phase === 'pick') document.querySelector('#overlay [data-h="1"]').click();
+    expect(game.internals.headLost).toBe(false);
+    expect(game.internals.laneEdge.lostAt).toBeNull();
+  });
 });

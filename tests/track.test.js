@@ -28,7 +28,7 @@ describe.each(LEVELS.map((l, i) => [i + 1, l]))('track %i', (_, level) => {
 
   it('layout: start pad, one block per segment, lane', () => {
     const { boxes, laneStart } = trackLayout(level, pts);
-    expect(boxes).toHaveLength(level.segs + 2);
+    expect(boxes).toHaveLength(level.segs + 2 + (level.laneEdge === 'gutter' ? 4 : 0));   // gutter lanes add a floor and an outer wall per side
     expect(boxes[0].kind).toBe('start');
     expect(boxes.at(-1).kind).toBe('lane');
     expect(laneStart.z).toBe(pts.at(-1).z);
