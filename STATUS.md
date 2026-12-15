@@ -2,8 +2,8 @@
 
 **Milestone:** M0. Foundation, core feel and playtest
 **State:** IN PROGRESS
-**Last task:** M0-04 and M0-05 (rope tension and spin) were merged into `main` in PR #1 (merge commit `2daaafa`, feature commit `1c9e0d1`). Report: `reports/2026-12-11-M0-04-05.md`. Retroactive `qa-engineer` review is being added on branch `task/M0-04-05-qa`.
-**Next task:** M0-01 (CI, Pages, Node 24 Actions, npm audit fix per Q-B); then M0-02 and M0-03 sequentially, with M0-06 and M0-07 running in parallel on their own branches (per supervisor note, 2026-12-12).
+**Last task:** M0-01 (CI on Node 24, Pages live, README link, `npm audit fix`, split CI concurrency). Branch `task/M0-01-ci`. Report: `reports/2026-12-14-M0-01.md`.
+**Next task:** M0-02 (debug overlay behind `?debug`), then M0-03 (settings), then M0-09 (QA follow-ups from M0-04/05). M0-06 (playtest doc) and M0-07 (moodboard) run in parallel on their own branches.
 
 ## Owner decision needed
 - Q-003 in `docs/DECISIONS.md` (store name).

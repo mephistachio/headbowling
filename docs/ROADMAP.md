@@ -9,7 +9,7 @@ Marks: `[ ]` not started, `[~]` in progress, `[x]` done, `[H]` owner action need
 
 ## M0. Foundation, core feel and playtest (weeks 1–2)
 The guillotine phase gets a real decision **before** the playtest, so the playtest measures the loop we will ship (D-004).
-- [ ] **M0-01** CI green on GitHub, Pages live, game link in the README. Update GitHub Actions to versions that run on Node 24 (the current ones log a Node 20 deprecation warning). (`release-engineer`)
+- [x] **M0-01** CI green on GitHub, Pages live, game link in the README. Update GitHub Actions to versions that run on Node 24 (the current ones log a Node 20 deprecation warning). Also: `npm audit fix` (D-005 scope, per supervisor Q-B); split CI concurrency so the `pages` group is on the deploy job only and a `test-${{ github.ref }}` group on tests never cancels a PR run on a push to `main`. (`release-engineer`)
 - [ ] **M0-02** Debug overlay behind `?debug`: FPS, phase, speed, track index, nose state, rope tension and zone, spin, "restart track" button. (`gameplay-dev`)
 - [ ] **M0-03** Settings: volume (stub for now), tilt sensitivity, "recalibrate" button, haptics on/off, saved. (`gameplay-dev`)
 - [x] **M0-04** Rope tension (GDD → "Rope tension"): golden zone on the meter, clean-drop bonus, strain feedback, rope snap with wobble, zone jitter. Numbers in `TUNING`. Unit tests for the release rules; balance test "a golden-zone release is never slower than a full pull". (`gameplay-dev` + `level-designer`)
@@ -17,6 +17,7 @@ The guillotine phase gets a real decision **before** the playtest, so the playte
 - [ ] **M0-06** `docs/PLAYTEST.md`: how to hand the game to 5–10 people, a results template, and questions: Where was it unclear? Where was it boring? Did you want one more go? Did you notice the golden zone and the spin without being told? (`qa-engineer`)
 - [ ] **M0-07** Moodboard: 3 CC0 low-poly style options in `docs/moodboard/`. (`asset-scout`)
 - [H] **M0-08** Owner runs the playtest and picks the style. Results go into `docs/DECISIONS.md`.
+- [ ] **M0-09** QA follow-ups from M0-04/05 (supervisor note, 2026-12-14). Three low-priority fixes surfaced by the retroactive `qa-engineer` review of PR #1: (a) record head state (x, x-velocity, z-velocity) at **lane entry** inside `src/sim/simulate.js` and strengthen the "spin does nothing while rolling" test (`tests/release.balance.test.js`) to assert equality of that state for spin=0 and spin=1 in addition to the existing time check; (b) in `src/game/release.js` `rollZone`, shift the zone as a pair so the width invariant holds for any tuning, and add a test with a widened zone; (c) `updateBlade` and `updateBowl` in `src/game/game.js` write to the DOM only when the hint text, meter state or spin changes, not every frame. (`gameplay-dev` + `qa-engineer`)
 
 ## M1. Systems (weeks 3–4)
 - [ ] **M1-01** Save v2: one schema with `version`, migration from the old key, protection from corrupted data. (`gameplay-dev`)
