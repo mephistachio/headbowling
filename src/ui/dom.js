@@ -47,6 +47,7 @@ export function createDom(doc) {
       if (!el) return;
       if (text) el.textContent = text;
       el.classList.toggle('hidden', !text);
+      $('hint')?.classList.toggle('under-coach', !!text);   // the coach says nearly the same thing: hide the HUD line while it is up
     },
     progress(pct) { const fill = $('progress')?.firstElementChild; if (fill) fill.style.width = pct.toFixed(1) + '%'; },
     level(text) { const el = $('level'); if (el) el.textContent = text; },

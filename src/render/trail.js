@@ -3,7 +3,8 @@ import { TUNING } from '../config/constants.js';
 
 /**
  * Ribbon trail behind the head on the bowling lane, so the curve of a hook is visible from behind.
- * Display only: it reads the head position, never touches physics. Flat brass colour, alpha fades along the tail.
+ * Display only: it reads the head position, never touches physics. A cream core with a red edge (readable on the
+ * brass lane); across its width the colour runs from red at the outer edge to cream at the core, alpha fades along the tail.
  * Points live in a fixed buffer; the oldest are dropped after TUNING.trailSeconds.
  */
 export function createTrail(scene, T = TUNING) {
@@ -11,11 +12,21 @@ export function createTrail(scene, T = TUNING) {
   const px = new Float32Array(N), pz = new Float32Array(N), py = new Float32Array(N), age = new Float32Array(N);
   let n = 0;
 
-  const pos = new Float32Array(N * 2 * 3);
-  const col = new Float32Array(N * 2 * 4);
-  const index = new Uint16Array((N - 1) * 6);
-  for (let i = 0; i < N - 1; i++) index.set([2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2], i * 6);
-  for (let i = 0; i < N * 2; i++) col.set([0.878, 0.663, 0.227, 0], i * 4);   // brass #e0a93a, alpha written per frame
+  // four vertices per point, across the ribbon: outer left (red), inner left (cream), inner right (cream), outer right (red)
+  const V = 4;
+  const hwEdge = T.trailEdgeWidth / 2, hwCore = Math.min(T.trailWidth, T.trailEdgeWidth) / 2;
+  const offsets = [-hwEdge, -hwCore, hwCore, hwEdge];
+  const edgeC = new THREE.Color(T.trailEdgeColor), coreC = new THREE.Color(T.trailCoreColor);
+  const colours = [edgeC, coreC, coreC, edgeC];
+  const pos = new Float32Array(N * V * 3);
+  const col = new Float32Array(N * V * 4);
+  const index = new Uint16Array((N - 1) * 18);
+  for (let i = 0; i < N - 1; i++) {
+    const a = i * V, b = (i + 1) * V, tri = [];
+    for (let k = 0; k < V - 1; k++) tri.push(a + k, a + k + 1, b + k, a + k + 1, b + k + 1, b + k);
+    index.set(tri, i * 18);
+  }
+  for (let i = 0; i < N; i++) for (let k = 0; k < V; k++) col.set([colours[k].r, colours[k].g, colours[k].b, 0], (i * V + k) * 4);   // alpha written per frame
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -49,16 +60,16 @@ export function createTrail(scene, T = TUNING) {
       let dx = px[b] - px[a], dz = pz[b] - pz[a];
       const len = Math.hypot(dx, dz) || 1;
       dx /= len; dz /= len;
-      const hw = T.trailWidth / 2;
-      const o = i * 6;
-      pos[o] = px[i] - dz * hw; pos[o + 1] = py[i]; pos[o + 2] = pz[i] + dx * hw;
-      pos[o + 3] = px[i] + dz * hw; pos[o + 4] = py[i]; pos[o + 5] = pz[i] - dx * hw;
       const al = alphaOf(i);
-      col[i * 8 + 3] = al; col[i * 8 + 7] = al;
+      for (let k = 0; k < V; k++) {
+        const o = (i * V + k) * 3;
+        pos[o] = px[i] - dz * offsets[k]; pos[o + 1] = py[i]; pos[o + 2] = pz[i] + dx * offsets[k];
+        col[(i * V + k) * 4 + 3] = al;
+      }
     }
     geo.attributes.position.needsUpdate = true;
     geo.attributes.color.needsUpdate = true;
-    geo.setDrawRange(0, n >= 2 ? (n - 1) * 6 : 0);
+    geo.setDrawRange(0, n >= 2 ? (n - 1) * 18 : 0);
     mesh.visible = n >= 2;
   }
 
@@ -87,6 +98,11 @@ export function createTrail(scene, T = TUNING) {
     mesh, update, reset, dispose,
     get count() { return n; },
     alphaAt: alphaOf,
+    /** Cross-section i: the four vertices across the ribbon, each { x, z, r, g, b, a }, from the outer left edge to the outer right. */
+    sectionAt: i => offsets.map((_, k) => {
+      const v = i * V + k;
+      return { x: pos[v * 3], z: pos[v * 3 + 2], r: col[v * 4], g: col[v * 4 + 1], b: col[v * 4 + 2], a: col[v * 4 + 3] };
+    }),
     pointAt: i => ({ x: px[i], y: py[i], z: pz[i] })
   };
 }
