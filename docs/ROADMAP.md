@@ -8,17 +8,22 @@ Marks: `[ ]` not started, `[~]` in progress, `[x]` done, `[H]` owner action need
 **Stretch tasks `[S]`** are skipped by default. Do them only after `SUPERVISOR: go stretch <ID>` or explicit owner permission, usually when the milestone is on schedule. Otherwise they move to the post-release backlog at the gate.
 
 ## M0. Foundation, core feel and playtest (weeks 1–2)
-The guillotine phase gets a real decision **before** the playtest, so the playtest measures the loop we will ship (D-004).
-- [ ] **M0-01** CI green on GitHub, Pages live, game link in the README. Update GitHub Actions to versions that run on Node 24 (the current ones log a Node 20 deprecation warning). (`release-engineer`)
-- [ ] **M0-02** Debug overlay behind `?debug`: FPS, phase, speed, track index, nose state, rope tension and zone, spin, "restart track" button. (`gameplay-dev`)
-- [ ] **M0-03** Settings: volume (stub for now), tilt sensitivity, "recalibrate" button, haptics on/off, saved. (`gameplay-dev`)
+The guillotine phase gets a real decision **before** the playtest, so the playtest measures the loop we will ship (D-004). After M0-01, infrastructure is frozen (D-007): no new tooling or process tasks unless something is broken. The remaining M0 tasks are about what the player sees.
+- [x] **M0-01** CI green on GitHub, Pages live, game link in the README. Update GitHub Actions to versions that run on Node 24 (the current ones log a Node 20 deprecation warning). Also: `npm audit fix` (D-005 scope, per supervisor Q-B); split CI concurrency so the `pages` group is on the deploy job only and a `test-${{ github.ref }}` group on tests never cancels a PR run on a push to `main`. (`release-engineer`)
 - [x] **M0-04** Rope tension (GDD → "Rope tension"): golden zone on the meter, clean-drop bonus, strain feedback, rope snap with wobble, zone jitter. Numbers in `TUNING`. Unit tests for the release rules; balance test "a golden-zone release is never slower than a full pull". (`gameplay-dev` + `level-designer`)
 - [x] **M0-05** Spin (GDD → "Spin"): horizontal offset at release sets spin, desktop keys, preview arrow, hook force on the lane, reduced lane steering. Spin support in `src/sim/simulate.js`; balance test "a hooked throw knocks a different pin set than a straight one from the same entry". (`gameplay-dev` + `level-designer`)
+- [ ] **M0-10** Make spin noticeable (D-007). The owner played the first build and did not notice spin at all: (a) one-time coach hint on the rope screen for the first two attempts ("Drag down to pull. Swipe sideways while pulling to curve the head."), dismissable, remembered per viewer with a `try/catch` around storage; (b) a visible trail behind the head on the lane that shows the hook's curve; (c) stronger hook: retune so full spin moves the Peasant at least **1.0 m** and every head at least **0.4 m** at the first pin row on track 1 (raise the D-006 balance thresholds to match — stronger, never weaker — and update the numbers in `docs/GDD.md`); (d) fold in M0-09 (lane-entry sampling + lane-entry equality test for spin, `rollZone` width invariant with a widened-zone test, `updateBlade`/`updateBowl` writing to the DOM only when text/meter/spin state changes). (`gameplay-dev` + `level-designer`)
+- [ ] **M0-11** Juice pass (moved from M2-06 per D-007). Slow motion for ~0.8 s as the head gets within ~3 m of the first pin, with a camera push-in; a strike replay (2 s side camera, tap to skip); `navigator.vibrate` haptics on Android web with an on/off toggle (this is the haptics toggle previously in M0-03, now owned here); head reactions (eyes widen with speed, dizzy stars after a hard hit). **Slow motion must not change simulation results**; the smoke test stays green. Only the frame step is scaled. (`gameplay-dev`)
 - [ ] **M0-06** `docs/PLAYTEST.md`: how to hand the game to 5–10 people, a results template, and questions: Where was it unclear? Where was it boring? Did you want one more go? Did you notice the golden zone and the spin without being told? (`qa-engineer`)
-- [ ] **M0-07** Moodboard: 3 CC0 low-poly style options in `docs/moodboard/`. (`asset-scout`)
 - [H] **M0-08** Owner runs the playtest and picks the style. Results go into `docs/DECISIONS.md`.
 
 ## M1. Systems (weeks 3–4)
+Moved to the start of M1 from M0 (D-007, infrastructure freeze does not apply at a milestone boundary):
+- [ ] **M1-07** Debug overlay behind `?debug` (was M0-02): FPS, phase, speed, track index, nose state, rope tension and zone, spin, "restart track" button. (`gameplay-dev`)
+- [ ] **M1-08** Settings (was M0-03, minus the haptics toggle which lives in M0-11): volume (stub for now), tilt sensitivity, "recalibrate" button, saved. (`gameplay-dev`)
+- [ ] **M1-09** Moodboard (was M0-07): 3 CC0 low-poly style options in `docs/moodboard/`. (`asset-scout`)
+
+Then the systems work:
 - [ ] **M1-01** Save v2: one schema with `version`, migration from the old key, protection from corrupted data. (`gameplay-dev`)
 - [ ] **M1-02** "Crowns" currency: per pin, bonus for strike and spare, economy tests. (`gameplay-dev`)
 - [ ] **M1-03** Head shop: purchases, the starting 3 heads unlocked, pick 3 heads per track from the unlocked ones. (`gameplay-dev`)
@@ -32,8 +37,9 @@ The guillotine phase gets a real decision **before** the playtest, so the playte
 - [ ] **M2-03** 10 tracks following `docs/GDD.md`. (`level-designer`)
 - [ ] **M2-04** 3 new heads from the GDD, each with its own mechanic. (`gameplay-dev` + `level-designer`)
 - [ ] **M2-05** Balance: balance tests for all 10 tracks × 6 heads, including golden-zone and spin promises, table in the report. (`level-designer` + `qa-engineer`)
-- [ ] **M2-06** Juice pass (GDD → "Juice"): slow motion near the pins, strike replay, web haptics, head reactions. Slow motion must not change simulation results; the smoke test stays green. (`gameplay-dev`)
 - [S] **M2-07** Missions (GDD → "Missions"): 3 per track as data, pure checker functions with tests, display on track select, crown rewards. (`gameplay-dev` + `level-designer`)
+
+(M2-06 removed: the juice pass moved to M0-11 per D-007 so the playtest sees it.)
 
 ## M3. Art (weeks 7–9)
 - [ ] **M3-01** Art needs list for the chosen style, search and CC0 verification. (`asset-scout`)
@@ -68,4 +74,4 @@ The guillotine phase gets a real decision **before** the playtest, so the playte
 Do not start before M6. The prioritised backlog and the deliberate out-of-scope list are in `docs/GDD.md` → "Post-release backlog" and "Out of scope". Unfinished `[S]` tasks join that backlog.
 
 ## Schedule risk
-M0 is heavier than before (rope tension and spin moved in). If M0 runs past week 2, the agent reports it at the gate with options: move M0-07 (moodboard) into M1, or accept a one-week slip. The owner decides.
+M0 is heavier than before (rope tension and spin in, plus the juice pass pulled from M2 and spin-visibility work added per D-007). If M0 runs past week 2, the agent reports it at the gate with options: drop M0-11 slow-motion polish to "good enough for the playtest" and keep the full juice pass for M1, or accept a one-week slip. The owner decides.

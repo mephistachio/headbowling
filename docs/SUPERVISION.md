@@ -22,6 +22,13 @@ Max ──start / decisions──▶ Claude Code (producer + 6 subagents)
    - a `SUPERVISOR: …` block that you paste to the agent as is.
 5. Merge a PR into `main` only after a "merge" verdict.
 
+## Supervision cadence (D-007, 2026-12-15)
+Before D-007 every PR went to the supervisor. That was slow and made docs-only PRs wait behind feel changes. New cadence:
+- The **supervisor reviews**: every PR that **changes gameplay feel** (controls, physics, visible or audible feedback, timing — e.g. M0-04, M0-05, M0-10, M0-11) and **every milestone gate** (`reports/YYYY-MM-DD-GATE-M<n>.md`).
+- The **owner merges** docs-only PRs (ROADMAP, DECISIONS, GDD, SUPERVISION, reports, README, STATUS, moodboard notes) **after green CI**, without waiting on the supervisor.
+- **`qa-engineer` still reviews every PR** on the branch before it is opened, regardless of whether the supervisor will see it. The producer never skips this step.
+- When in doubt whether a PR "changes gameplay feel", the producer asks for a supervisor review by default.
+
 ## When the agent stops with a question
 That is the intended behaviour. Questions are always in `STATUS.md` → "Owner decision needed" and in `docs/DECISIONS.md`. Record your answer in `DECISIONS.md` → "Decided" (or ask the supervisor to phrase it) and tell the agent to continue.
 

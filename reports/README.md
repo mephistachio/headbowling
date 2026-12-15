@@ -3,6 +3,8 @@
 One file per task: `YYYY-MM-DD-<ID>.md` (e.g. `2026-12-03-M0-02.md`).
 At a milestone gate: `YYYY-MM-DD-GATE-M<n>.md`.
 
+Every report starts with "What the player will notice" (D-007, 2026-12-15): 2–4 bullets in plain words, no jargon. "Nothing a player will notice" is a valid answer for infrastructure or docs tasks — say it so.
+
 ## Template
 
 ```markdown
@@ -10,6 +12,9 @@ At a milestone gate: `YYYY-MM-DD-GATE-M<n>.md`.
 
 **Branch:** task/<ID>-...   **PR:** <link or "no gh">
 **Done by:** <subagents>
+
+## What the player will notice
+- …
 
 ## What was done
 - …
